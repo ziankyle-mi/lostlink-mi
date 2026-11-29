@@ -40,7 +40,7 @@ import {
   PROGRAMS_BY_COLLEGE,
   type PersistedState,
 } from './constants';
-import { generateTempPassword, isDlsauEmail, isStudentId } from './validation';
+import { generateTempPassword, isAllowedLoginEmail, isDlsauEmail, isStudentId } from './validation';
 
 export { CAMPUS_BUILDINGS, HOTSPOT_BUILDINGS, ITEM_CATEGORIES, PROGRAMS_BY_COLLEGE };
 
@@ -415,7 +415,7 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (email: string, password: string) => {
       const clean = email.trim().toLowerCase();
-      if (!isDlsauEmail(clean)) {
+      if (!isAllowedLoginEmail(clean)) {
         return { ok: false, error: 'Use a valid @dlsau.edu.ph email address.' };
       }
       if (password.length < 6) {
@@ -489,6 +489,7 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
           email,
           password: input.password,
           options: {
+            emailRedirectTo: `${window.location.origin}/login`,
             data: {
               full_name: input.fullName.trim(),
               account_type: input.accountType,

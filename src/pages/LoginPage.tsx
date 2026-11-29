@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft } from 'lucide-react';
 import { Footer } from '../components/Footer';
@@ -6,13 +6,13 @@ import { Header } from '../components/Header';
 import { PasswordField } from '../components/PasswordField';
 import { useFieldValidation, ValidationBubble } from '../components/ValidationBubble';
 import { useLostLink } from '../lib/store';
-import { describeNextIntent, isDlsauEmail, sanitizeNextPath } from '../lib/validation';
+import { describeNextIntent, isAllowedLoginEmail, sanitizeNextPath } from '../lib/validation';
 
 const LOGIN_VALIDATORS = {
   email: (v: string) => {
     const clean = v.trim();
     if (!clean) return 'Enter your @dlsau.edu.ph email address.';
-    if (!isDlsauEmail(clean)) return 'Use a valid @dlsau.edu.ph email (e.g. name@dlsau.edu.ph).';
+    if (!isAllowedLoginEmail(clean)) return 'Use a valid @dlsau.edu.ph email (e.g. name@dlsau.edu.ph).';
     return null;
   },
   password: (v: string) => {
@@ -37,6 +37,21 @@ export function LoginPage() {
   const [showResetNote, setShowResetNote] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Surface Supabase email-link errors (e.g. expired/already-used token) and scrub hash from URL.
+  useEffect(() => {
+    const rawHash = window.location.hash.replace(/^#/, '');
+    if (!rawHash) return;
+    const hashParams = new URLSearchParams(rawHash);
+    const authErr = hashParams.get('error_description') || hashParams.get('error');
+    if (!authErr) return;
+    setError(
+      /expired|invalid/i.test(authErr)
+        ? 'That confirmation link has expired or was already used. If you already clicked it, sign in below.'
+        : authErr
+    );
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+  }, []);
 
   const validation = useFieldValidation(LOGIN_VALIDATORS);
 

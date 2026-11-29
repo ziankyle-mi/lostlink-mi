@@ -1,4 +1,6 @@
 const DLSAU_EMAIL_RE = /^[^@\s]+@dlsau\.edu\.ph$/i;
+// shortcut: hardcoded test admin email for sign-in only; remove before campus-wide launch.
+const ALLOWED_TEST_ADMIN_EMAILS = new Set(['ziankyle.mi@gmail.com']);
 const STUDENT_ID_RE = /^[0-9]{4}-00-[0-9]{6}$/;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME = new Set(['image/png', 'image/jpeg', 'image/webp']);
@@ -18,6 +20,11 @@ export function generateTempPassword(): string {
 
 export function isDlsauEmail(email: string): boolean {
   return DLSAU_EMAIL_RE.test(email.trim());
+}
+
+export function isAllowedLoginEmail(email: string): boolean {
+  const clean = email.trim().toLowerCase();
+  return DLSAU_EMAIL_RE.test(clean) || ALLOWED_TEST_ADMIN_EMAILS.has(clean);
 }
 
 export function isStudentId(value: string): boolean {
