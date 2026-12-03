@@ -1,16 +1,51 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  lazy,
+  startTransition,
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+} from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Camera, X } from 'lucide-react';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { InspectDialog } from '../components/InspectDialog';
 import { PhotoSlider } from '../components/PhotoSlider';
 import { StatusPill } from '../components/StatusPill';
-import { CAMPUS_BUILDINGS, HOTSPOT_BUILDINGS, ITEM_CATEGORIES, useLostLink } from '../lib/store';
+import {
+  analyzeItemPhoto,
+  findBestMatches,
+  warmupImageRecognition,
+  type ItemScanResult,
+} from '../lib/imageRecognition';
+import {
+  CAMPUS_BUILDINGS,
+  HOTSPOT_BUILDINGS,
+  ITEM_CATEGORIES,
+  useLostLinkAuth,
+  useLostLinkItems,
+} from '../lib/store';
+import { validateImageFile } from '../lib/validation';
 import type { ItemType } from '../types';
 
-const ReportDialog = lazy(() =>
-  import('../components/ReportDialog').then((m) => ({ default: m.ReportDialog }))
-);
+let reportDialogPromise: Promise<{ default: typeof import('../components/ReportDialog').ReportDialog }> | null = null;
+function preloadReportDialog() {
+  if (!reportDialogPromise) {
+    reportDialogPromise = import('../components/ReportDialog')
+      .then((m) => ({ default: m.ReportDialog }))
+      .catch((err) => {
+        reportDialogPromise = null;
+        throw err;
+      });
+  }
+  return reportDialogPromise;
+}
+const ReportDialog = lazy(preloadReportDialog);
 
 type FeedFilter = 'all' | 'found' | 'lost' | 'shield';
 
@@ -19,7 +54,8 @@ function parseFeedFilter(raw: string | null): FeedFilter {
 }
 
 export function FeedPage() {
-  const { currentUser, authReady, items, broadcasts } = useLostLink();
+  const { currentUser, authReady } = useLostLinkAuth();
+  const { items, broadcasts } = useLostLinkItems();
   const isAdmin = currentUser?.role === 'admin';
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -28,12 +64,20 @@ export function FeedPage() {
     parseFeedFilter(searchParams.get('type'))
   );
   const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
   const [building, setBuilding] = useState('all');
   const [category, setCategory] = useState('all');
 
   const [inspectedItemId, setInspectedItemId] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportDefaultType, setReportDefaultType] = useState<ItemType>('found');
+
+  const scanInputRef = useRef<HTMLInputElement>(null);
+  const feedScanSeqRef = useRef(0);
+  const [activeScan, setActiveScan] = useState<ItemScanResult | null>(null);
+  const [scanningFeed, setScanningFeed] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [scanDragging, setScanDragging] = useState(false);
 
   // Apply deep-linked ?type=, ?report=, and ?inspect= intents from landing page or post-login redirects.
   const urlType = searchParams.get('type');
@@ -87,9 +131,20 @@ export function FeedPage() {
     [items, inspectedItemId]
   );
 
+  const scanScoreMap = useMemo(() => {
+    if (!activeScan) return new Map<string, number>();
+    const ranked = findBestMatches(activeScan, approvedItems, {
+      targetType: typeFilter === 'found' || typeFilter === 'lost' ? typeFilter : 'all',
+      location: building,
+      locationConfirmed: building !== 'all',
+      limit: Math.max(1, approvedItems.length),
+    });
+    return new Map(ranked.map((m) => [m.item.id, m.score]));
+  }, [activeScan, approvedItems, typeFilter, building]);
+
   const visibleItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return approvedItems.filter((item) => {
+    const q = deferredSearch.trim().toLowerCase();
+    const filtered = approvedItems.filter((item) => {
       if (typeFilter === 'found' && item.type !== 'found') return false;
       if (typeFilter === 'lost' && item.type !== 'lost') return false;
       if (typeFilter === 'shield' && !item.hidePhoto) return false;
@@ -101,7 +156,24 @@ export function FeedPage() {
       }
       return true;
     });
-  }, [approvedItems, typeFilter, building, category, search]);
+    if (!activeScan) return filtered;
+    return [...filtered].sort((a, b) => {
+      const sa = scanScoreMap.get(a.id) ?? -1;
+      const sb = scanScoreMap.get(b.id) ?? -1;
+      if (sa !== sb) return sb - sa;
+      const catA = a.category === activeScan.suggestedCategory ? 1 : 0;
+      const catB = b.category === activeScan.suggestedCategory ? 1 : 0;
+      return catB - catA;
+    });
+  }, [approvedItems, typeFilter, building, category, deferredSearch, activeScan, scanScoreMap]);
+
+  const visibleMatchCount = useMemo(
+    () =>
+      scanScoreMap.size === 0
+        ? 0
+        : visibleItems.reduce((n, item) => n + (scanScoreMap.has(item.id) ? 1 : 0), 0),
+    [visibleItems, scanScoreMap]
+  );
 
   const spotlightItem = useMemo(
     () =>
@@ -131,12 +203,61 @@ export function FeedPage() {
   );
 
   const openFoundReport = useCallback(() => openReport('found'), [openReport]);
+  const closeInspect = useCallback(() => setInspectedItemId(null), []);
+  const closeReport = useCallback(() => setReportOpen(false), []);
+
+  const handleScanFile = useCallback(async (file: File | undefined) => {
+    if (!file) return;
+    feedScanSeqRef.current += 1;
+    const seq = feedScanSeqRef.current;
+    setScanError(null);
+
+    const err = await validateImageFile(file);
+    if (feedScanSeqRef.current !== seq) return;
+    if (err) {
+      setScanError(err);
+      return;
+    }
+
+    setScanningFeed(true);
+    startTransition(() => setCategory('all'));
+    const res = await analyzeItemPhoto(file);
+    if (feedScanSeqRef.current !== seq) return;
+    setScanningFeed(false);
+    if (!res) {
+      setScanError('Could not scan photo locally. Try searching by item keyword.');
+      return;
+    }
+    startTransition(() => setActiveScan(res));
+  }, []);
+
+  const clearScan = useCallback(() => {
+    feedScanSeqRef.current += 1;
+    setScanningFeed(false);
+    setScanError(null);
+    startTransition(() => setActiveScan(null));
+  }, []);
+
+  const handleFilterDrop = useCallback(
+    (e: DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      setScanDragging(false);
+      void handleScanFile(e.dataTransfer.files?.[0]);
+    },
+    [handleScanFile]
+  );
 
   const resetFilters = useCallback(() => {
-    setTypeFilter('all');
-    setSearch('');
-    setBuilding('all');
-    setCategory('all');
+    feedScanSeqRef.current += 1;
+    setScanningFeed(false);
+    setScanError(null);
+    startTransition(() => {
+      setTypeFilter('all');
+      setSearch('');
+      setBuilding('all');
+      setCategory('all');
+      setActiveScan(null);
+    });
   }, []);
 
   return (
@@ -153,7 +274,7 @@ export function FeedPage() {
         </div>
       )}
 
-      <Header onOpenReport={openFoundReport} />
+      <Header onOpenReport={openFoundReport} onPreloadReport={preloadReportDialog} />
 
       <main className="mx-auto w-full max-w-[1280px] flex-1 px-6 py-6 sm:px-12 lg:px-20 lg:py-8">
         <div className="grid gap-5">
@@ -171,14 +292,18 @@ export function FeedPage() {
               <button
                 type="button"
                 onClick={() => openReport('found')}
-                className="inline-flex min-h-[44px] items-center rounded-lg bg-[#1f6b3a] px-4 text-sm font-medium text-white hover:bg-[#19562e] cursor-pointer"
+                onPointerEnter={preloadReportDialog}
+                onFocus={preloadReportDialog}
+                className="inline-flex min-h-[44px] items-center rounded-lg bg-[#1f6b3a] px-4 text-sm font-medium text-white transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#19562e] active:scale-[0.985] cursor-pointer"
               >
                 Report found item
               </button>
               <button
                 type="button"
                 onClick={() => openReport('lost')}
-                className="inline-flex min-h-[44px] items-center rounded-lg border border-[#c2d96c] bg-[#daef8a] px-4 text-sm font-medium text-[#0a0a0a] hover:bg-[#cde472] cursor-pointer"
+                onPointerEnter={preloadReportDialog}
+                onFocus={preloadReportDialog}
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-[#c2d96c] bg-[#daef8a] px-4 text-sm font-medium text-[#0a0a0a] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#cde472] active:scale-[0.985] cursor-pointer"
               >
                 Report lost item
               </button>
@@ -216,7 +341,7 @@ export function FeedPage() {
                   <button
                     type="button"
                     onClick={() => setInspectedItemId(spotlightItem.id)}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-[var(--color-line-strong)] bg-white px-4 text-sm font-medium hover:bg-[#f6f7f2] cursor-pointer"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-[var(--color-line-strong)] bg-white px-4 text-sm font-medium transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#f6f7f2] active:scale-[0.985] cursor-pointer"
                   >
                     {currentUser ? 'Inspect & submit claim' : 'Inspect item details'}
                   </button>
@@ -241,8 +366,8 @@ export function FeedPage() {
                         key={spot}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => setBuilding(active ? 'all' : spot)}
-                        className={`min-h-[44px] rounded-lg border px-3 text-sm cursor-pointer ${
+                        onClick={() => startTransition(() => setBuilding(active ? 'all' : spot))}
+                        className={`min-h-[44px] rounded-lg border px-3 text-sm transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] cursor-pointer ${
                           active
                             ? 'border-[#daef8a] bg-[#daef8a] font-medium text-[#0a0a0a]'
                             : 'border-white/25 bg-white/10 text-white hover:bg-white/15'
@@ -258,9 +383,24 @@ export function FeedPage() {
           </section>
 
           {/* Filter Bar */}
-          <section
+          <search
             aria-label="Filter campus gallery"
-            className="grid grid-cols-1 items-end gap-3 rounded-xl border border-[var(--color-line-strong)] bg-white p-4 sm:grid-cols-2 lg:grid-cols-[auto_1.3fr_1fr_1fr_auto]"
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (!scanDragging) warmupImageRecognition();
+              setScanDragging(true);
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setScanDragging(false);
+              }
+            }}
+            onDrop={handleFilterDrop}
+            className={`grid grid-cols-1 items-end gap-3 rounded-xl border p-4 transition-colors sm:grid-cols-2 lg:grid-cols-[auto_1.3fr_1fr_1fr_auto] ${
+              scanDragging
+                ? 'border-[#1f6b3a] bg-[#e7f3ea]/70'
+                : 'border-[var(--color-line-strong)] bg-white'
+            }`}
           >
             <div className="flex flex-wrap gap-1.5 sm:col-span-2 lg:col-span-1" role="group" aria-label="Classification">
               {(
@@ -275,11 +415,11 @@ export function FeedPage() {
                   key={key}
                   type="button"
                   aria-pressed={typeFilter === key}
-                  onClick={() => setTypeFilter(key)}
-                  className={`min-h-[44px] rounded-lg border px-3 text-sm font-medium cursor-pointer ${
+                  onClick={() => startTransition(() => setTypeFilter(key))}
+                  className={`min-h-[44px] rounded-lg border px-3 text-sm font-medium transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] cursor-pointer ${
                     typeFilter === key
                       ? 'border-[#1f6b3a] bg-[#1f6b3a] text-white'
-                      : 'border-[var(--color-line-strong)] bg-white text-[#0a0a0a]'
+                      : 'border-[var(--color-line-strong)] bg-white text-[#0a0a0a] hover:bg-[#f6f7f2]'
                   }`}
                 >
                   {label}
@@ -287,21 +427,53 @@ export function FeedPage() {
               ))}
             </div>
 
-            <div className="grid gap-1.5">
+            <div className="grid min-w-0 gap-1.5">
               <label htmlFor="feed-search" className="text-[13px] font-medium text-[#454545]">
-                Search item or tag
+                Search item or photo
               </label>
-              <input
-                id="feed-search"
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Wallet, LL-4821, Library…"
-                className="h-[44px] w-full rounded-lg border border-[var(--color-line-strong)] bg-white px-3 text-base"
-              />
+              <div className="flex min-w-0 items-center gap-1.5">
+                <input
+                  id="feed-search"
+                  name="q"
+                  type="search"
+                  size={1}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Wallet, LL-4821, Library…"
+                  className="h-[44px] w-0 min-w-0 flex-1 rounded-lg border border-[var(--color-line-strong)] bg-white px-3 text-base"
+                />
+                <input
+                  ref={scanInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  hidden
+                  onChange={(e) => {
+                    void handleScanFile(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+                <button
+                  type="button"
+                  onPointerEnter={warmupImageRecognition}
+                  onFocus={warmupImageRecognition}
+                  onClick={() => {
+                    warmupImageRecognition();
+                    scanInputRef.current?.click();
+                  }}
+                  aria-label="Scan photo to find matching items"
+                  className={`inline-flex h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] cursor-pointer ${
+                    activeScan
+                      ? 'border-[#1f6b3a] bg-[#e7f3ea] text-[#15522b]'
+                      : 'border-[var(--color-line-strong)] bg-[#f6f7f2] text-[#0a0a0a] hover:bg-[#ecefe7]'
+                  }`}
+                >
+                  <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="hidden xl:inline">Scan</span>
+                </button>
+              </div>
             </div>
 
-            <div className="grid gap-1.5">
+            <div className="grid min-w-0 gap-1.5">
               <label htmlFor="feed-building" className="text-[13px] font-medium text-[#454545]">
                 Building
               </label>
@@ -320,7 +492,7 @@ export function FeedPage() {
               </select>
             </div>
 
-            <div className="grid gap-1.5">
+            <div className="grid min-w-0 gap-1.5">
               <label htmlFor="feed-category" className="text-[13px] font-medium text-[#454545]">
                 Category
               </label>
@@ -346,7 +518,69 @@ export function FeedPage() {
             >
               Reset
             </button>
-          </section>
+          </search>
+
+          {/* Active Photo Scan Chip / Status */}
+          {(scanningFeed || activeScan || scanError) && (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-4 py-2 ${
+                scanError
+                  ? 'border-[#f5b5b5] bg-[#fef2f2] text-[#991b1b]'
+                  : 'border-[#b7d9c2] bg-[#e7f3ea] text-[#0a0a0a]'
+              }`}
+            >
+              {scanningFeed ? (
+                <div className="flex min-h-[36px] items-center gap-2.5 text-sm text-[#15522b]">
+                  <span
+                    className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#1f6b3a]"
+                    aria-hidden="true"
+                  />
+                  <span>Scanning photo locally on your device…</span>
+                </div>
+              ) : scanError ? (
+                <span className="text-sm font-medium">{scanError}</span>
+              ) : activeScan ? (
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  {activeScan.previewUrl && (
+                    <img
+                      src={activeScan.previewUrl}
+                      alt=""
+                      width={32}
+                      height={32}
+                      className="h-8 w-8 shrink-0 rounded-md border border-black/15 object-cover"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-[#0a0a0a]">
+                      <span>Photo scan: {activeScan.suggestedName}</span>
+                      <span className="rounded bg-white/90 px-1.5 py-0.5 font-mono text-xs text-[#15522b]">
+                        {Math.round(activeScan.confidence * 100)}%
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#1f5633]">
+                      {visibleMatchCount > 0
+                        ? `${visibleMatchCount} best-fit ${visibleMatchCount === 1 ? 'item' : 'items'} ranked first · Shielded photos stay protected`
+                        : `No high-score match yet · Showing ${activeScan.suggestedCategory} items first`}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+
+              {!scanningFeed && (
+                <button
+                  type="button"
+                  onClick={clearScan}
+                  aria-label="Clear photo scan"
+                  className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[var(--color-line-strong)] bg-white px-3 text-xs font-medium text-[#0a0a0a] transition-colors hover:bg-[#f6f7f2] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Clear</span>
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Gallery Header */}
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -384,7 +618,9 @@ export function FeedPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
-              {visibleItems.map((item) => (
+              {visibleItems.map((item) => {
+                const matchScore = scanScoreMap.get(item.id);
+                return (
                 <article key={item.id}>
                   <div
                     role="button"
@@ -412,9 +648,16 @@ export function FeedPage() {
                           tone={item.type === 'found' ? 'green' : 'amber'}
                           label={item.type === 'found' ? 'In custody' : 'Lost report'}
                         />
-                        <span className="rounded-md border border-[var(--color-line)] bg-white/95 px-2 py-0.5 font-mono text-xs text-[#0a0a0a]">
-                          {item.referenceCode}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {matchScore !== undefined && (
+                            <span className="rounded-md bg-[#134e3a] px-2 py-0.5 font-mono text-xs font-medium text-[#daef8a]">
+                              {matchScore}% match
+                            </span>
+                          )}
+                          <span className="rounded-md border border-[var(--color-line)] bg-white/95 px-2 py-0.5 font-mono text-xs text-[#0a0a0a]">
+                            {item.referenceCode}
+                          </span>
+                        </div>
                       </div>
                     </div>
 
@@ -428,20 +671,22 @@ export function FeedPage() {
                     </div>
                   </div>
                 </article>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
       </main>
 
-      <InspectDialog item={inspectedItem} onClose={() => setInspectedItemId(null)} />
+      <InspectDialog item={inspectedItem} onClose={closeInspect} />
       {currentUser && (
         <Suspense fallback={null}>
           <ReportDialog
             open={reportOpen}
             defaultType={reportDefaultType}
-            onClose={() => setReportOpen(false)}
+            onClose={closeReport}
             onCreated={resetFilters}
+            onInspectItem={setInspectedItemId}
           />
         </Suspense>
       )}

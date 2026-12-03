@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
-import { useLostLink } from '../lib/store';
+import { useLostLinkAuth } from '../lib/store';
 
 const LEGAL_COPY = {
   privacy: {
@@ -45,7 +45,7 @@ const LEGAL_COPY = {
 } as const;
 
 export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
-  const { currentUser } = useLostLink();
+  const { currentUser } = useLostLinkAuth();
   const doc = LEGAL_COPY[kind];
 
   return (

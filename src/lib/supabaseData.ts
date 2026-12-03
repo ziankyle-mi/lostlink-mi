@@ -4,6 +4,7 @@ import type {
   AdminLogEntry,
   Broadcast,
   BroadcastTier,
+  ChatMessage,
   Claim,
   ClaimStatus,
   CollegeCode,
@@ -86,6 +87,17 @@ export interface AdminLogRow {
   created_at: string;
 }
 
+export interface ChatMessageRow {
+  id: string;
+  user_id: string;
+  sender_id: string;
+  sender_role: UserRole;
+  item_id: string | null;
+  body: string;
+  read_at: string | null;
+  created_at: string;
+}
+
 export const mapProfile = (r: ProfileRow): Profile => ({
   id: r.id,
   fullName: r.full_name,
@@ -152,6 +164,17 @@ export const mapAdminLog = (r: AdminLogRow): AdminLogEntry => ({
   action: r.action,
   targetLabel: r.target_label,
   detail: r.detail,
+  createdAt: r.created_at,
+});
+
+export const mapChatMessage = (r: ChatMessageRow): ChatMessage => ({
+  id: r.id,
+  userId: r.user_id,
+  senderId: r.sender_id,
+  senderRole: r.sender_role,
+  itemId: r.item_id,
+  body: r.body,
+  readAt: r.read_at,
   createdAt: r.created_at,
 });
 
@@ -225,38 +248,44 @@ export async function signItemImages(
   });
 }
 
-export async function fetchPortalSnapshot(client: SupabaseClient, user: Profile) {
-  const isAdmin = user.role === 'admin';
-  const [itemsRes, claimsRes, notifsRes, bcRes, profilesRes, logRes] = await Promise.all([
+/** Single-round-trip portal fetch: RLS scopes profiles, messages, and admin_log automatically. */
+export async function fetchSessionSnapshot(client: SupabaseClient, userId: string) {
+  const [profilesRes, itemsRes, claimsRes, notifsRes, bcRes, logRes, messagesRes] = await Promise.all([
+    client.from('profiles').select('*').order('created_at', { ascending: false }).limit(500),
     client.from('items').select('*').order('created_at', { ascending: false }).limit(200),
     client.from('claims').select('*').order('created_at', { ascending: false }).limit(200),
     client
       .from('notifications')
       .select('*')
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(100),
     client.from('broadcasts').select('*').order('created_at', { ascending: false }).limit(50),
-    isAdmin
-      ? client.from('profiles').select('*').order('created_at', { ascending: false }).limit(500)
-      : Promise.resolve({ data: null }),
-    isAdmin
-      ? client.from('admin_log').select('*').order('created_at', { ascending: false }).limit(200)
-      : Promise.resolve({ data: null }),
+    client.from('admin_log').select('*').order('created_at', { ascending: false }).limit(200),
+    client.from('do_messages').select('*').order('created_at', { ascending: false }).limit(500),
   ]);
 
+  const rawProfiles = ((profilesRes.data ?? []) as ProfileRow[]).map(mapProfile);
+  const user = rawProfiles.find((p) => p.id === userId) ?? null;
+  if (!user) return null;
+
+  const isAdmin = user.role === 'admin';
   const rawItems = ((itemsRes.data ?? []) as ItemRow[]).map(mapItem);
   const items = await signItemImages(client, rawItems, isAdmin);
-  const rawProfiles = isAdmin ? ((profilesRes.data ?? []) as ProfileRow[]).map(mapProfile) : [user];
-  const profiles = rawProfiles.some((p) => p.id === user.id) ? rawProfiles : [user, ...rawProfiles];
+  const profiles = isAdmin ? rawProfiles : [user];
+  const messages = ((messagesRes.data ?? []) as ChatMessageRow[]).map(mapChatMessage).reverse();
 
   return {
-    profiles,
-    items,
-    claims: ((claimsRes.data ?? []) as ClaimRow[]).map(mapClaim),
-    notifications: ((notifsRes.data ?? []) as NotificationRow[]).map(mapNotification),
-    broadcasts: ((bcRes.data ?? []) as BroadcastRow[]).map(mapBroadcast),
-    adminLog: isAdmin ? ((logRes.data ?? []) as AdminLogRow[]).map(mapAdminLog) : [],
+    user,
+    snapshot: {
+      profiles,
+      items,
+      claims: ((claimsRes.data ?? []) as ClaimRow[]).map(mapClaim),
+      notifications: ((notifsRes.data ?? []) as NotificationRow[]).map(mapNotification),
+      broadcasts: ((bcRes.data ?? []) as BroadcastRow[]).map(mapBroadcast),
+      adminLog: isAdmin ? ((logRes.data ?? []) as AdminLogRow[]).map(mapAdminLog) : [],
+      messages,
+    },
   };
 }
 

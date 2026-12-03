@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="soft" data-buttons="pill" data-motion>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LostLink — Concept 02: Campus Dispatch | Lost and found tracking for DLSAU</title>
+  <meta name="description" content="Track lost alerts and verified found items across 17 DLSAU buildings with private ownership claims and DO custody management at LSB Room 102.">
+  <meta name="site-kind" content="software">
+  <meta name="page-type" content="software">
+  <style>
+    /* Concept 02 — Campus Dispatch
+       Persona: Figma UI/UX Designer | design-taste-frontend (software, triptych hero, soft radius, surface-pairs rhythm, pill buttons)
+       Palette: Archival mist #f4f6f5, surface #e6ecea, ink #0b1412, botanical teal #0a5c4a, obsidian accent #0c1110 + chartreuse #c8f060 */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: auto; background: #f4f6f5; color: #0b1412; font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+    body { margin: 0; font-size: 16px; line-height: 1.5; background: #f4f6f5; color: #0b1412; overflow-x: hidden; }
+    .mono { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+    .wrap { width: min(1280px, calc(100% - 48px)); margin-inline: auto; }
+    @media (min-width: 1024px) { .wrap { width: min(1280px, calc(100% - 160px)); } }
+
+    .skip-link { position: absolute; left: -9999px; top: 8px; background: #0b1412; color: #f4f6f5; padding: 10px 16px; border-radius: 999px; z-index: 200; text-decoration: none; font-size: 14px; }
+    .skip-link:focus { left: 16px; }
+
+    /* Nav: split brand + links + pill CTA */
+    .nav { position: fixed; inset: 0 0 auto 0; height: 72px; background: rgba(244, 246, 245, 0.96); border-bottom: 1px solid #d5dedb; z-index: 100; backdrop-filter: blur(8px); }
+    .nav__bar { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .nav__brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; color: #0b1412; text-decoration: none; min-height: 44px; letter-spacing: -0.02em; }
+    .nav__dot { width: 28px; height: 28px; border-radius: 999px; border: 2px solid #0a5c4a; display: grid; place-items: center; }
+    .nav__dot::after { content: ""; width: 10px; height: 10px; border-radius: 999px; background: #0a5c4a; }
+    .nav__links { display: none; gap: 24px; }
+    @media (min-width: 900px) { .nav__links { display: flex; } }
+    .nav__link { color: #42524e; text-decoration: none; font-size: 14px; font-weight: 500; min-height: 44px; display: inline-flex; align-items: center; transition: color 150ms ease; }
+    .nav__link:hover { color: #0a5c4a; }
+
+    /* Pill buttons */
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 22px; border-radius: 999px; font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer; border: 1px solid transparent; transition: transform 140ms ease, background 140ms ease, border-color 140ms ease; }
+    .btn:hover { transform: translateY(-1px); }
+    .btn:active { transform: translateY(1px); }
+    .btn--primary { background: #0a5c4a; color: #ffffff; }
+    .btn--primary:hover { background: #08483a; }
+    .btn--ghost { background: #ffffff; color: #0b1412; border-color: #c5d2ce; }
+    .btn--ghost:hover { border-color: #0b1412; }
+
+    /* One section per screen */
+    main > section, footer.closing { min-height: 100svh; padding: 112px 0 64px; display: flex; flex-direction: column; justify-content: flex-start; }
+    .surface-band { background: #e6ecea; }
+    .muted { color: #42524e; }
+    h1 { font-size: clamp(36px, 4.4vw, 62px); font-weight: 500; line-height: 1.04; letter-spacing: -0.038em; max-width: 18ch; }
+    h2 { font-size: clamp(28px, 3vw, 44px); font-weight: 500; line-height: 1.08; letter-spacing: -0.03em; }
+    h3 { font-size: 17px; font-weight: 600; letter-spacing: -0.015em; }
+
+    /* Screen 1: Figma-style Triptych Hero */
+    .hero-head { display: grid; grid-template-columns: 1fr; gap: 20px; align-items: end; margin-bottom: 36px; }
+    @media (min-width: 960px) { .hero-head { grid-template-columns: 7fr 5fr; gap: 40px; } }
+    .hero-sub { display: grid; gap: 18px; align-content: end; }
+    .fact-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: #e6ecea; color: #0a5c4a; font-size: 13px; font-weight: 500; width: fit-content; margin-bottom: 12px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+
+    .triptych { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    @media (min-width: 960px) { .triptych { grid-template-columns: 1.05fr 1.15fr 0.9fr; } }
+    .tri-panel { background: #ffffff; border: 1px solid #d1dcd8; border-radius: 14px; padding: 20px; display: grid; gap: 14px; align-content: start; transition: transform 180ms ease, border-color 180ms ease; }
+    .tri-panel:hover { transform: translateY(-2px); border-color: #0a5c4a; }
+    .tri-panel--dark { background: #0c1110; border-color: #1f2d29; color: #f4f6f5; }
+    .tri-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+    .feed-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .feed-chip { border: 1px solid #d1dcd8; background: #f4f6f5; color: #0b1412; font-size: 12px; padding: 6px 10px; border-radius: 999px; cursor: pointer; min-height: 34px; }
+    .feed-chip.is-on { background: #0a5c4a; color: #ffffff; border-color: #0a5c4a; }
+    .mini-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 10px; background: #f4f6f5; font-size: 13px; }
+    .mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #eef3f1; padding: 4px; border-radius: 999px; }
+    .mode-btn { border: 0; background: transparent; padding: 8px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #42524e; cursor: pointer; min-height: 36px; }
+    .mode-btn.is-on { background: #ffffff; color: #0b1412; }
+    .ticker-card { padding: 12px; border-radius: 10px; background: #16211e; border: 1px solid #263833; display: grid; gap: 6px; }
+
+    /* Screen 2: Role Workspace Switcher */
+    .role-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 20px; margin-bottom: 28px; }
+    .role-tabs { display: inline-flex; gap: 8px; background: #d6e0dd; padding: 5px; border-radius: 999px; }
+    .role-tab { border: 0; background: transparent; padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 600; color: #2b3c38; cursor: pointer; min-height: 44px; }
+    .role-tab.is-on { background: #0b1412; color: #f4f6f5; }
+    .role-stage { background: #ffffff; border: 1px solid #c9d5d1; border-radius: 14px; padding: 28px; display: grid; grid-template-columns: 1fr; gap: 24px; }
+    @media (min-width: 900px) { .role-stage { grid-template-columns: 5fr 7fr; } }
+    .cap-list { display: grid; gap: 10px; }
+    .cap-item { padding: 14px 16px; border-radius: 10px; background: #f4f6f5; border: 1px solid #dce4e1; display: grid; gap: 4px; }
+
+    /* Screen 3: 2x2 Security & Privacy Bento */
+    .bento-2x2 { display: grid; grid-template-columns: 1fr; gap: 18px; margin-top: 32px; }
+    @media (min-width: 820px) { .bento-2x2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .bento-card { background: #ffffff; border: 1px solid #d1dcd8; border-radius: 14px; padding: 24px; display: grid; gap: 12px; align-content: start; transition: transform 160ms ease, border-color 160ms ease; }
+    .bento-card:hover { transform: translateY(-2px); border-color: #0a5c4a; }
+    .bento-code { font-size: 12px; color: #0a5c4a; font-weight: 600; background: #e6ecea; padding: 4px 10px; border-radius: 999px; width: fit-content; }
+
+    /* Screen 4: Calm FAQ + Footer */
+    .faq-grid { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 28px; max-width: 860px; }
+    details.faq-item { background: #ffffff; border: 1px solid #d1dcd8; border-radius: 12px; padding: 16px 20px; }
+    details.faq-item summary { font-weight: 600; font-size: 16px; cursor: pointer; min-height: 44px; display: flex; align-items: center; justify-content: space-between; list-style: none; }
+    details.faq-item p { margin-top: 10px; color: #42524e; font-size: 14px; max-width: 66ch; }
+    footer.closing { background: #0c1110; color: #f4f6f5; justify-content: space-between; gap: 48px; }
+    .close-word { font-size: clamp(40px, 7vw, 108px); font-weight: 600; letter-spacing: -0.045em; line-height: 0.95; color: #c8f060; }
+    .foot-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px; padding-top: 28px; border-top: 1px solid #1f2d29; font-size: 13px; color: #9ab0a9; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn, .tri-panel, .bento-card { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Concept 02: Campus Dispatch | type: software | hero: triptych | radius: soft | buttons: pill | rhythm: surface-pairs -->
+  <header class="nav">
+    <div class="wrap nav__bar">
+      <a class="skip-link" href="#top">Skip to content</a>
+      <a class="nav__brand" href="#top"><span class="nav__dot"></span>LostLink</a>
+      <nav class="nav__links" aria-label="Main">
+        <a class="nav__link" href="#roles">Student &amp; DO views</a>
+        <a class="nav__link" href="#protections">Privacy safeguards</a>
+        <a class="nav__link" href="#questions">Questions</a>
+      </nav>
+      <a class="btn btn--primary" href="#roles">Browse campus feed</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <section aria-labelledby="h-main">
+      <div class="wrap">
+        <div class="hero-head">
+          <div>
+            <p class="fact-pill"><span class="mono">LSB Room 102</span><span>Verified @dlsau.edu.ph portal</span></p>
+            <h1 id="h-main">Lost and found tracking for DLSAU</h1>
+          </div>
+          <div class="hero-sub">
+            <p class="muted" style="font-size:17px;">One campus feed for 17 buildings, automatic ID photo redaction, and private ownership verification managed by the Discipline Office.</p>
+            <div class="btn-row">
+              <a class="btn btn--primary" href="#roles">Browse campus feed</a>
+              <a class="btn btn--ghost" href="#protections">Report an item</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="triptych" aria-label="Three live LostLink product modules">
+          <!-- Pane 1: Campus Filter Feed -->
+          <div class="tri-panel">
+            <div class="tri-head">
+              <strong style="color:#0b1412;">Campus feed filter</strong>
+              <span class="mono" style="color:#0a5c4a;">17 buildings</span>
+            </div>
+            <div class="feed-chip-row" id="loc-chips">
+              <button class="feed-chip is-on" type="button" data-loc="All">All hotspots</button>
+              <button class="feed-chip" type="button" data-loc="Library 2F">Library 2F</button>
+              <button class="feed-chip" type="button" data-loc="Gate 2">Gate 2</button>
+              <button class="feed-chip" type="button" data-loc="DVM Building">DVM</button>
+            </div>
+            <div id="tri-feed" style="display:grid;gap:8px;"></div>
+          </div>
+
+          <!-- Pane 2: Claim vs Sighting Switcher -->
+          <div class="tri-panel">
+            <div class="tri-head">
+              <strong style="color:#0b1412;">Contextual inspect form</strong>
+              <span class="mono" style="color:#0a5c4a;">&ge; 20 chars</span>
+            </div>
+            <div class="mode-switch">
+              <button class="mode-btn is-on" type="button" data-mode="claim">Found item · Claim</button>
+              <button class="mode-btn" type="button" data-mode="sighting">Lost alert · Sighting</button>
+            </div>
+            <div id="mode-body" style="display:grid;gap:10px;"></div>
+          </div>
+
+          <!-- Pane 3: DO Broadcast & Custody -->
+          <div class="tri-panel tri-panel--dark">
+            <div class="tri-head">
+              <span class="mono" style="color:#c8f060;">DO BROADCAST</span>
+              <span style="color:#9ab0a9;">Live sync</span>
+            </div>
+            <div class="ticker-card">
+              <span class="mono" style="font-size:12px;color:#c8f060;">INFO · LSB ROOM 102</span>
+              <p style="font-size:13px;color:#e6ecea;">Bring your DLSAU ID card when collecting approved claims at the Discipline Office desk.</p>
+            </div>
+            <div class="ticker-card">
+              <span class="mono" style="font-size:12px;color:#c8f060;">CUSTODY POLICY</span>
+              <p style="font-size:13px;color:#e6ecea;">Unclaimed items track oldest-first with +14 day hold extensions before donation turnover.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="surface-band" id="roles" aria-labelledby="roles-h">
+      <div class="wrap">
+        <div class="role-bar">
+          <div style="max-width:52ch;">
+            <h2 id="roles-h">Two role-scoped workspaces on one database</h2>
+            <p class="muted" style="margin-top:8px;">Switch roles below to inspect what students, faculty, and Discipline Office admins see inside LostLink.</p>
+          </div>
+          <div class="role-tabs" role="tablist">
+            <button class="role-tab is-on" type="button" data-role="student">Student &amp; Faculty</button>
+            <button class="role-tab" type="button" data-role="admin">DO Admin Console</button>
+          </div>
+        </div>
+        <div class="role-stage" id="role-stage"></div>
+      </div>
+    </section>
+
+    <section id="protections" aria-labelledby="sec-h">
+      <div class="wrap">
+        <div style="max-width:56ch;">
+          <h2 id="sec-h">Storage and privacy controls built for student records</h2>
+          <p class="muted" style="margin-top:10px;">Every photo upload and database query enforces campus-only access and redacts sensitive identification cards.</p>
+        </div>
+        <div class="bento-2x2">
+          <article class="bento-card">
+            <span class="bento-code mono">ID PHOTO SHIELD</span>
+            <h3>Automatic redaction for IDs, Cards &amp; Wallets</h3>
+            <p class="muted" style="font-size:14px;">Public feeds display a redacted shield state and Storage RLS withholds signed URLs until a DO admin opens the claim.</p>
+          </article>
+          <article class="bento-card">
+            <span class="bento-code mono">EXIF STRIPPING</span>
+            <h3>Magic-byte validation and client canvas re-encoding</h3>
+            <p class="muted" style="font-size:14px;">PNG, JPG, and WebP files up to 5 MB are validated and re-encoded at max 1600px to drop GPS coordinates before upload.</p>
+          </article>
+          <article class="bento-card">
+            <span class="bento-code mono">FORCE RLS</span>
+            <h3>Row-level security enforced on all seven tables</h3>
+            <p class="muted" style="font-size:14px;">Private proof notes stay readable only by the submitting student and verified DO admins, with profile guards blocking self-downgrades.</p>
+          </article>
+          <article class="bento-card">
+            <span class="bento-code mono">REALTIME SYNC</span>
+            <h3>Instant notifications for sightings and claim updates</h3>
+            <p class="muted" style="font-size:14px;">Postgres realtime channels deliver approval updates, denial reasons, and campus broadcasts directly to signed-in accounts.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="surface-band" id="questions" aria-labelledby="faq-h">
+      <div class="wrap">
+        <h2 id="faq-h">Common questions about DLSAU custody</h2>
+        <div class="faq-grid">
+          <details class="faq-item" open>
+            <summary>Who can sign in to LostLink?</summary>
+            <p>Only verified @dlsau.edu.ph accounts across CAST, CVMAS, CBMA, and COED programs, enforced in both the UI and database signup trigger.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Why does a Found report start as pending?</summary>
+            <p>Found items stay pending until you drop the physical item at Life Science Building Room 102 and a DO officer confirms custody.</p>
+          </details>
+          <details class="faq-item">
+            <summary>What happens when someone spots a Lost item?</summary>
+            <p>Lost alerts accept a 20+ character sighting or turn-in note that alerts the owner directly instead of creating a false ownership claim.</p>
+          </details>
+          <details class="faq-item">
+            <summary>How long does the Discipline Office hold unclaimed property?</summary>
+            <p>Unclaimed items are sorted oldest-first in the DO Console, where officers can log +14 day hold extensions or record donation turnover.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="closing">
+    <div class="wrap" style="display:grid;gap:40px;width:min(1280px, calc(100% - 48px));">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:24px;">
+        <div style="max-width:48ch;">
+          <h2 style="color:#f4f6f5;">Check found custody before replacing your gear</h2>
+          <p style="color:#9ab0a9;margin-top:10px;">Open the approved feed or log a found drop-off for Life Science Building Room 102.</p>
+        </div>
+        <a class="btn" style="background:#c8f060;color:#0c1110;" href="#top">Browse campus feed</a>
+      </div>
+      <div class="close-word" aria-hidden="true">LostLink · DLSAU</div>
+      <div class="foot-row">
+        <span>De La Salle Araneta University · Life Science Building Room 102</span>
+        <span class="mono">Concept 02: Campus Dispatch (Isolated Mockup)</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const FEED = [
+      { code: "LL-4821", title: "Student ID & Cardholder", loc: "Library 2F", tag: "Shielded" },
+      { code: "LL-4817", title: "Clear Eyeglasses Case", loc: "Gate 2", tag: "Found" },
+      { code: "LL-4814", title: "Lab Coat & Nameplate", loc: "DVM Building", tag: "Lost" }
+    ];
+    function renderFeed(loc) {
+      const box = document.getElementById("tri-feed");
+      const rows = FEED.filter(x => loc === "All" || x.loc === loc);
+      box.innerHTML = rows.map(r => `
+        <div class="mini-row">
+          <div><strong style="display:block;font-size:13px;">${r.title}</strong><span style="font-size:12px;color:#42524e;">${r.loc}</span></div>
+          <span class="mono" style="font-size:12px;color:#0a5c4a;font-weight:600;">${r.code}</span>
+        </div>
+      `).join("");
+    }
+    document.querySelectorAll("#loc-chips .feed-chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#loc-chips .feed-chip").forEach(b => b.classList.remove("is-on"));
+        btn.classList.add("is-on");
+        renderFeed(btn.dataset.loc);
+      });
+    });
+    renderFeed("All");
+
+    const MODES = {
+      claim: `
+        <div style="font-size:13px;color:#42524e;">Found at <strong>Library 2F</strong> · Held at LSB Room 102</div>
+        <div style="padding:12px;border-radius:10px;background:#f4f6f5;border:1px solid #d1dcd8;font-size:13px;color:#0b1412;">"Black leather fold with a blue CAST library sticker inside the left coin pocket."</div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:#0a5c4a;font-weight:600;"><span>Visible to claimant &amp; DO only</span><span class="mono">78 / 20 chars</span></div>
+      `,
+      sighting: `
+        <div style="font-size:13px;color:#42524e;">Lost alert at <strong>DVM Building</strong> · Awaiting turn-in</div>
+        <div style="padding:12px;border-radius:10px;background:#f4f6f5;border:1px solid #d1dcd8;font-size:13px;color:#0b1412;">"Saw the silver keychain on the second floor bench near Room 204 and handed it to the guard."</div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:#0a5c4a;font-weight:600;"><span>Notifies owner directly</span><span class="mono">Sighting logged</span></div>
+      `
+    };
+    function renderMode(m) { document.getElementById("mode-body").innerHTML = MODES[m]; }
+    document.querySelectorAll(".mode-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".mode-btn").forEach(b => b.classList.remove("is-on"));
+        btn.classList.add("is-on");
+        renderMode(btn.dataset.mode);
+      });
+    });
+    renderMode("claim");
+
+    const ROLES = {
+      student: {
+        label: "USER ROLE · @DLSAU.EDU.PH",
+        title: "Report, search, claim, and track activity in one profile",
+        desc: "Students and faculty across CAST, CVMAS, CBMA, and COED browse approved items, file sightings, and withdraw pending claims anytime.",
+        caps: [
+          ["Browse 17 buildings", "Filter approved Found items and Lost alerts by building, category, or LL reference tag."],
+          ["Private ownership proof", "Submit 20+ character claims on Found items or send direct sighting notes on Lost alerts."],
+          ["Profile activity log", "Delete pending reports with two-step confirmation and view admin denial reasons if rejected."]
+        ]
+      },
+      admin: {
+        label: "ADMIN ROLE · LSB ROOM 102",
+        title: "Verify physical intake, inspect shielded IDs, and log every decision",
+        desc: "Discipline Office officers run five dedicated console queues with audit logging and one-time CSPRNG password resets.",
+        caps: [
+          ["Claims & intake queues", "Inspect private proofs and shielded ID photos, confirm physical drop-off, or reject with written reasons."],
+          ["Unclaimed custody tracker", "Sort held items oldest-first, extend custody by +14 days, or record donation turnover."],
+          ["Broadcasts & account directory", "Publish Info, Warning, or Alert tickers and manage roles across all four DLSAU colleges."]
+        ]
+      }
+    };
+    function renderRole(role) {
+      const d = ROLES[role];
+      document.getElementById("role-stage").innerHTML = `
+        <div style="display:grid;gap:12px;align-content:start;">
+          <span class="mono" style="font-size:12px;color:#0a5c4a;font-weight:600;">${d.label}</span>
+          <h3>${d.title}</h3>
+          <p class="muted" style="font-size:14px;">${d.desc}</p>
+        </div>
+        <div class="cap-list">
+          ${d.caps.map(([t, b]) => `<div class="cap-item"><strong>${t}</strong><span class="muted" style="font-size:14px;">${b}</span></div>`).join("")}
+        </div>
+      `;
+    }
+    document.querySelectorAll(".role-tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".role-tab").forEach(b => b.classList.remove("is-on"));
+        btn.classList.add("is-on");
+        renderRole(btn.dataset.role);
+      });
+    });
+    renderRole("student");
+  </script>
+</body>
+</html>

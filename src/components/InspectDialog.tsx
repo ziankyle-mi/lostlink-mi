@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, Check, Copy, X } from 'lucide-react';
-import { useLostLink } from '../lib/store';
+import { preloadRoute } from '../lib/routes';
+import { useLostLinkActions, useLostLinkAuth } from '../lib/store';
 import type { Item } from '../types';
 import { Toggletip, Tooltip } from './InfoTip';
 import { PhotoSlider } from './PhotoSlider';
@@ -26,7 +27,8 @@ interface InspectDialogProps {
 }
 
 export function InspectDialog({ item, onClose }: InspectDialogProps) {
-  const { currentUser, submitClaim, submitSighting } = useLostLink();
+  const { currentUser } = useLostLinkAuth();
+  const { submitClaim, submitSighting } = useLostLinkActions();
   const isAdmin = currentUser?.role === 'admin';
   const dialogRef = useRef<HTMLDialogElement>(null);
   const copyTimerRef = useRef<number | null>(null);
@@ -306,16 +308,20 @@ export function InspectDialog({ item, onClose }: InspectDialogProps) {
                   <Link
                     to={`/login?next=${encodeURIComponent(`/feed?inspect=${shown.id}`)}`}
                     viewTransition
+                    onPointerEnter={() => preloadRoute('/login')}
+                    onFocus={() => preloadRoute('/login')}
                     onClick={onClose}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-[#1f6b3a] px-4 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#19562e] active:scale-[0.985]"
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-[#1f6b3a] px-4 text-sm font-medium text-white transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#19562e] active:scale-[0.985]"
                   >
                     {shown.type === 'found' ? 'Sign in to claim' : 'Sign in to send sighting'}
                   </Link>
                   <Link
                     to={`/register?next=${encodeURIComponent(`/feed?inspect=${shown.id}`)}`}
                     viewTransition
+                    onPointerEnter={() => preloadRoute('/register')}
+                    onFocus={() => preloadRoute('/register')}
                     onClick={onClose}
-                    className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[var(--color-line-strong)] bg-white px-4 text-sm font-medium text-[#0a0a0a] transition-[background-color,transform] duration-150 hover:bg-[#ecefe7] active:scale-[0.985]"
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[var(--color-line-strong)] bg-white px-4 text-sm font-medium text-[#0a0a0a] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#ecefe7] active:scale-[0.985]"
                   >
                     Create account
                   </Link>

@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { preloadRoute } from '../lib/routes';
-import { useLostLink } from '../lib/store';
+import { useLostLinkAuth } from '../lib/store';
 
 interface LandingPageProps {
   active?: boolean;
 }
 
 export function LandingPage({ active = true }: LandingPageProps) {
-  const { currentUser } = useLostLink();
+  const { currentUser } = useLostLinkAuth();
   const navigate = useNavigate();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const wasActiveRef = useRef(active);

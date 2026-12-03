@@ -346,4 +346,63 @@ create policy "login_activity_read_own"
     public.is_admin(auth.uid())
   );
 
+-- DO_MESSAGES (Direct chat between verified campus users and the Discipline Office)
+create table if not exists public.do_messages (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  sender_id uuid not null references public.profiles(id) on delete cascade,
+  sender_role public.user_role not null,
+  item_id uuid references public.items(id) on delete set null,
+  body text not null check (char_length(btrim(body)) between 1 and 2000),
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists do_messages_user_created_idx
+  on public.do_messages (user_id, created_at asc);
+
+create index if not exists do_messages_unread_idx
+  on public.do_messages (user_id, sender_role)
+  where read_at is null;
+
+create index if not exists do_messages_sender_id_idx
+  on public.do_messages (sender_id);
+
+create index if not exists do_messages_item_id_idx
+  on public.do_messages (item_id)
+  where item_id is not null;
+
+alter table public.do_messages enable row level security;
+alter table public.do_messages force row level security;
+
+revoke all on table public.do_messages from anon, public;
+grant select, insert, update on table public.do_messages to authenticated;
+
+create policy do_messages_select
+  on public.do_messages for select to authenticated
+  using (user_id = (select auth.uid()) or private.is_admin());
+
+create policy do_messages_insert
+  on public.do_messages for insert to authenticated
+  with check (
+    sender_id = (select auth.uid())
+    and private.is_active_user()
+    and read_at is null
+    and (
+      (sender_role = 'user'::public.user_role and user_id = (select auth.uid()) and not private.is_admin())
+      or (sender_role = 'admin'::public.user_role and private.is_admin())
+    )
+  );
+
+create policy do_messages_update
+  on public.do_messages for update to authenticated
+  using (
+    (user_id = (select auth.uid()) and sender_role = 'admin'::public.user_role and not private.is_admin())
+    or (private.is_admin() and sender_role = 'user'::public.user_role)
+  )
+  with check (
+    (user_id = (select auth.uid()) and sender_role = 'admin'::public.user_role and not private.is_admin())
+    or (private.is_admin() and sender_role = 'user'::public.user_role)
+  );
+
 

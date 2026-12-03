@@ -69,7 +69,12 @@
   }
 
   dialog[data-drawer] {
-    transform: translateX(28px);
+    transform: translateX(100%);
+    transition:
+      opacity 180ms var(--ease-drawer),
+      transform 180ms var(--ease-drawer),
+      overlay 180ms allow-discrete,
+      display 180ms allow-discrete;
   }
 
   dialog::backdrop {
@@ -90,6 +95,15 @@
       display 200ms allow-discrete;
   }
 
+  dialog[data-drawer][open] {
+    transform: translateX(0);
+    transition:
+      opacity 240ms var(--ease-drawer),
+      transform 240ms var(--ease-drawer),
+      overlay 240ms allow-discrete,
+      display 240ms allow-discrete;
+  }
+
   dialog[open]::backdrop {
     opacity: 1;
     transition:
@@ -106,7 +120,7 @@
 
     dialog[data-drawer][open] {
       opacity: 0;
-      transform: translateX(28px);
+      transform: translateX(100%);
     }
 
     dialog[open]::backdrop {
@@ -391,18 +405,52 @@ main {
   }
 }
 
+/* Pointer-gated card media zoom (never fires sticky hover on touch taps) */
+.ll-hover-zoom {
+  transition: transform 220ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .group:hover .ll-hover-zoom {
+    transform: scale(1.025);
+  }
+}
+
+/* Live chat bubble arrival (composite-only, applied only to messages arriving after mount) */
+@keyframes ll-msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ll-msg-enter {
+  animation: ll-msg-in 180ms var(--ease-out) both;
+}
+
 /* Kept unlayered so reduced-motion overrides unlayered popover/bubble/view-transition animations */
 @media (prefers-reduced-motion: reduce) {
   dialog,
   dialog[open],
+  dialog[data-drawer],
+  dialog[data-drawer][open],
   dialog::backdrop,
   dialog[open]::backdrop,
   [data-infotip],
   [data-validation-bubble],
-  [data-popover-panel] {
+  [data-popover-panel],
+  .ll-hover-zoom {
     transition: none;
     animation: none;
     transform: none;
+  }
+
+  .ll-msg-enter {
+    animation: ll-fade-in 120ms ease-out both;
   }
 
   ::view-transition-old(page-main),

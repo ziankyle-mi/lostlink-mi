@@ -2,12 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, LogOut, Bell, Check, Menu, X } from 'lucide-react';
 import { preloadRoute } from '../lib/routes';
-import { useLostLink } from '../lib/store';
+import {
+  useLostLinkActions,
+  useLostLinkAuth,
+  useLostLinkMessages,
+  useLostLinkNotifications,
+} from '../lib/store';
 import { Tooltip } from './InfoTip';
 
 interface HeaderProps {
   variant?: 'auth' | 'app';
   onOpenReport?: () => void;
+  onPreloadReport?: () => void;
 }
 
 function LostLinkLogo() {
@@ -53,17 +59,17 @@ function DlsauSeal({ showName = false }: { showName?: boolean }) {
 }
 
 const desktopNavLinkClass = ({ isActive }: { isActive: boolean }) =>
-  `relative inline-flex min-h-[44px] items-center whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors ${
+  `relative inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm font-medium transition-colors xl:px-3 ${
     isActive ? 'text-[#0a0a0a]' : 'text-[#454545] hover:bg-white hover:text-[#0a0a0a]'
   }`;
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-  `inline-flex min-h-[44px] items-center whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors ${isActive
+  `inline-flex min-h-[44px] items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors ${isActive
     ? 'border border-[var(--color-line-strong)] bg-white text-[#0a0a0a]'
     : 'text-[#454545] hover:bg-white hover:text-[#0a0a0a]'
   }`;
 
-export function Header({ variant = 'app', onOpenReport }: HeaderProps) {
+export function Header({ variant = 'app', onOpenReport, onPreloadReport }: HeaderProps) {
   if (variant === 'auth') {
     return (
       <header data-site-header="" className="border-b border-[var(--color-line)] bg-[#f6f7f2]">
@@ -75,19 +81,21 @@ export function Header({ variant = 'app', onOpenReport }: HeaderProps) {
     );
   }
 
-  return <AppHeader onOpenReport={onOpenReport} />;
+  return <AppHeader onOpenReport={onOpenReport} onPreloadReport={onPreloadReport} />;
 }
 
-function AppHeader({ onOpenReport }: { onOpenReport?: () => void }) {
-  const {
-    currentUser,
-    notifications,
-    syncError,
-    clearSyncError,
-    markNotificationRead,
-    markAllNotificationsRead,
-    signOut,
-  } = useLostLink();
+function AppHeader({
+  onOpenReport,
+  onPreloadReport,
+}: {
+  onOpenReport?: () => void;
+  onPreloadReport?: () => void;
+}) {
+  const { currentUser, syncError } = useLostLinkAuth();
+  const notifications = useLostLinkNotifications();
+  const messages = useLostLinkMessages();
+  const { clearSyncError, markNotificationRead, markAllNotificationsRead, signOut } =
+    useLostLinkActions();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
 
@@ -135,6 +143,16 @@ function AppHeader({ onOpenReport }: { onOpenReport?: () => void }) {
     [userNotifs]
   );
 
+  const unreadChatCount = useMemo(() => {
+    if (!currentUser) return 0;
+    const isAdminUser = currentUser.role === 'admin';
+    return messages.reduce((acc, m) => {
+      if (m.readAt) return acc;
+      if (isAdminUser) return acc + (m.senderRole === 'user' ? 1 : 0);
+      return acc + (m.userId === currentUser.id && m.senderRole === 'admin' ? 1 : 0);
+    }, 0);
+  }, [messages, currentUser]);
+
   useEffect(() => {
     if (!notifOpen) return;
     const onPointerDown = (e: PointerEvent) => {
@@ -162,24 +180,30 @@ function AppHeader({ onOpenReport }: { onOpenReport?: () => void }) {
 
   const portalLinks = currentUser
     ? [
-        { to: '/feed', label: 'Campus Feed', end: false },
-        { to: '/profile', label: 'My Activity', end: false },
+        { to: '/feed', label: 'Campus Feed', end: false, badge: 0 },
+        { to: '/profile', label: 'My Activity', end: false, badge: 0 },
+        {
+          to: '/messages',
+          label: currentUser.role === 'admin' ? 'DO Inbox' : 'DO Chat',
+          end: false,
+          badge: unreadChatCount,
+        },
         ...(currentUser.role === 'admin'
           ? [
-              { to: '/admin', label: 'DO Console', end: true },
-              { to: '/admin/users', label: 'User Directory', end: false },
+              { to: '/admin', label: 'DO Console', end: true, badge: 0 },
+              { to: '/admin/users', label: 'User Directory', end: false, badge: 0 },
             ]
           : []),
       ]
-    : [{ to: '/feed', label: 'Campus Feed', end: false }];
+    : [{ to: '/feed', label: 'Campus Feed', end: false, badge: 0 }];
 
   return (
     <header data-site-header="" className="sm:sticky sm:top-0 z-20 border-b border-[var(--color-line)] bg-[#f6f7f2]">
-      <div className="mx-auto flex min-h-[72px] w-full max-w-[1280px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-2 sm:flex-nowrap sm:px-12 lg:px-20">
-        <div className="flex min-w-0 items-center gap-4">
+      <div className="mx-auto flex min-h-[72px] w-full max-w-[1280px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-6 py-2 sm:flex-nowrap sm:px-8 lg:px-10 xl:px-20">
+        <div className="flex min-w-0 items-center gap-3 xl:gap-4">
           <LostLinkLogo />
 
-          <nav className="hidden items-center gap-1 lg:flex" aria-label="Portal sections">
+          <nav className="hidden items-center gap-0.5 lg:flex xl:gap-1" aria-label="Portal sections">
             {portalLinks.map((link) => (
               <NavLink
                 key={link.to}
@@ -199,6 +223,11 @@ function AppHeader({ onOpenReport }: { onOpenReport?: () => void }) {
                       />
                     )}
                     <span className="relative z-10">{link.label}</span>
+                    {link.badge > 0 && (
+                      <span className="relative z-10 grid min-h-[18px] min-w-[18px] place-items-center rounded-full bg-[#1f6b3a] px-1 font-mono text-[10px] font-medium leading-none text-white">
+                        {link.badge > 9 ? '9+' : link.badge}
+                      </span>
+                    )}
                   </>
                 )}
               </NavLink>
@@ -328,7 +357,9 @@ function AppHeader({ onOpenReport }: { onOpenReport?: () => void }) {
                 <button
                   type="button"
                   onClick={onOpenReport}
-                  className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#1f6b3a] px-3.5 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#19562e] active:scale-[0.985] sm:px-5 sm:text-base cursor-pointer"
+                  onPointerEnter={onPreloadReport}
+                  onFocus={onPreloadReport}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#1f6b3a] px-3.5 text-sm font-medium text-white transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#19562e] active:scale-[0.985] sm:px-5 sm:text-base cursor-pointer"
                 >
                   Post an item +
                 </button>
@@ -428,7 +459,12 @@ function AppHeader({ onOpenReport }: { onOpenReport?: () => void }) {
                 onClick={() => setMobileNavOpen(false)}
                 className={navLinkClass}
               >
-                {link.label}
+                <span>{link.label}</span>
+                {link.badge > 0 && (
+                  <span className="grid min-h-[20px] min-w-[20px] place-items-center rounded-full bg-[#1f6b3a] px-1.5 font-mono text-[11px] font-medium leading-none text-white">
+                    {link.badge > 9 ? '9+' : link.badge}
+                  </span>
+                )}
               </NavLink>
             ))}
           </div>

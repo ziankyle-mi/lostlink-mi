@@ -6,7 +6,7 @@ import { Header } from '../components/Header';
 import { Toggletip } from '../components/InfoTip';
 import { PasswordField } from '../components/PasswordField';
 import { useFieldValidation, ValidationBubble } from '../components/ValidationBubble';
-import { PROGRAMS_BY_COLLEGE, useLostLink } from '../lib/store';
+import { PROGRAMS_BY_COLLEGE, useLostLinkActions, useLostLinkAuth } from '../lib/store';
 import { describeNextIntent, isDlsauEmail, isStudentId, sanitizeNextPath } from '../lib/validation';
 import type { AccountType } from '../types';
 
@@ -14,7 +14,8 @@ const COLLEGE_PROGRAM_GROUPS = Object.entries(PROGRAMS_BY_COLLEGE);
 const YEAR_LEVELS = ['1st Year', '2nd Year', '3rd Year', '4th Year', '5th Year', '6th Year'] as const;
 
 export function RegisterPage() {
-  const { currentUser, authReady, registerAccount } = useLostLink();
+  const { currentUser, authReady } = useLostLinkAuth();
+  const { registerAccount } = useLostLinkActions();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 

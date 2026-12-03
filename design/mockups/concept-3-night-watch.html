@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="sharp" data-buttons="block" data-motion>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LostLink — Concept 03: Night Watch | DLSAU campus property dispatch</title>
+  <meta name="description" content="Look up LL reference codes, check 17 DLSAU buildings, and verify found property custody at Life Science Building Room 102.">
+  <meta name="site-kind" content="software">
+  <meta name="page-type" content="software">
+  <style>
+    /* Concept 03 — Night Watch
+       Persona: Figma UI/UX Designer | design-taste-frontend (software dark hero, technical grid ground, light contrasting band, sharp instrumentation)
+       Palette: Obsidian #090d0b, surface #121916, elevated #18221d, ink #f2f5f3, muted #94a39b, signal mint #b8f26b (13:1 on dark), contrasting light band #f4f6f1 */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: auto; background: #090d0b; color: #f2f5f3; font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+    body { margin: 0; font-size: 16px; line-height: 1.5; background: #090d0b; color: #f2f5f3; overflow-x: hidden; }
+    .mono { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+    .wrap { width: min(1280px, calc(100% - 48px)); margin-inline: auto; }
+    @media (min-width: 1024px) { .wrap { width: min(1280px, calc(100% - 160px)); } }
+
+    .skip-link { position: absolute; left: -9999px; top: 8px; background: #b8f26b; color: #090d0b; padding: 10px 16px; border-radius: 4px; z-index: 200; text-decoration: none; font-size: 14px; font-weight: 600; }
+    .skip-link:focus { left: 16px; }
+
+    /* Dark technical nav */
+    .nav { position: fixed; inset: 0 0 auto 0; height: 72px; background: rgba(9, 13, 11, 0.94); border-bottom: 1px solid rgba(242, 245, 243, 0.12); z-index: 100; backdrop-filter: blur(8px); }
+    .nav__bar { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .nav__brand { display: inline-flex; align-items: center; gap: 10px; color: #f2f5f3; text-decoration: none; font-weight: 600; font-size: 17px; min-height: 44px; letter-spacing: -0.02em; }
+    .nav__badge { padding: 4px 8px; border-radius: 4px; background: #b8f26b; color: #090d0b; font-size: 12px; font-weight: 700; }
+    .nav__links { display: none; gap: 28px; }
+    @media (min-width: 900px) { .nav__links { display: flex; } }
+    .nav__link { color: #94a39b; text-decoration: none; font-size: 14px; min-height: 44px; display: inline-flex; align-items: center; transition: color 140ms ease; }
+    .nav__link:hover { color: #b8f26b; }
+
+    /* Crisp block buttons */
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 4px; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; border: 1px solid transparent; transition: transform 140ms ease, background 140ms ease, border-color 140ms ease; }
+    .btn:hover { transform: translateY(-1px); }
+    .btn:active { transform: translateY(1px); }
+    .btn--signal { background: #b8f26b; color: #090d0b; }
+    .btn--signal:hover { background: #caf78c; }
+    .btn--outline { background: transparent; color: #f2f5f3; border-color: rgba(242, 245, 243, 0.24); }
+    .btn--outline:hover { border-color: #b8f26b; color: #b8f26b; }
+    .btn--dark { background: #090d0b; color: #f2f5f3; }
+
+    /* Sections */
+    main > section, footer.closing { min-height: 100svh; padding: 120px 0 64px; display: flex; flex-direction: column; justify-content: flex-start; }
+    .hero-grid-bg {
+      background-image:
+        linear-gradient(to right, rgba(242, 245, 243, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(242, 245, 243, 0.05) 1px, transparent 1px);
+      background-size: 64px 64px;
+    }
+    .light-band { background: #f4f6f1; color: #0b110e; }
+    .light-band .muted { color: #44504a; }
+    .muted { color: #94a39b; }
+    h1 { font-size: clamp(38px, 5vw, 72px); font-weight: 500; line-height: 1.02; letter-spacing: -0.045em; max-width: 16ch; }
+    h2 { font-size: clamp(28px, 3.2vw, 46px); font-weight: 500; line-height: 1.06; letter-spacing: -0.03em; }
+    h3 { font-size: 18px; font-weight: 600; }
+
+    /* Screen 1: Command Lookup Hero */
+    .hero-top { display: grid; gap: 20px; max-width: 780px; }
+    .status-line { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: #b8f26b; }
+    .status-dot { width: 8px; height: 8px; border-radius: 2px; background: #b8f26b; }
+    .command-dock { margin-top: 36px; background: #121916; border: 1px solid rgba(242, 245, 243, 0.14); border-radius: 8px; overflow: hidden; }
+    .dock-bar { display: flex; flex-wrap: wrap; gap: 10px; padding: 14px 16px; border-bottom: 1px solid rgba(242, 245, 243, 0.1); align-items: center; }
+    .dock-input { flex: 1 1 240px; min-height: 44px; padding: 0 14px; border-radius: 4px; border: 1px solid rgba(242, 245, 243, 0.18); background: #090d0b; color: #f2f5f3; font-size: 14px; }
+    .dock-input:focus { outline: 2px solid #b8f26b; outline-offset: 1px; }
+    .dock-body { padding: 18px 16px; display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 760px) { .dock-body { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .dock-item { padding: 14px; border-radius: 6px; background: #18221d; border: 1px solid rgba(242, 245, 243, 0.1); display: grid; gap: 6px; }
+    .dock-item.is-match { border-color: #b8f26b; }
+
+    /* Screen 2: Interactive Campus Building Matrix */
+    .matrix-layout { display: grid; grid-template-columns: 1fr; gap: 24px; margin-top: 32px; }
+    @media (min-width: 960px) { .matrix-layout { grid-template-columns: 7fr 5fr; } }
+    .bldg-matrix { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+    .bldg-btn { text-align: left; padding: 12px 14px; min-height: 48px; border-radius: 6px; background: #121916; border: 1px solid rgba(242, 245, 243, 0.12); color: #f2f5f3; font-size: 13px; cursor: pointer; display: grid; gap: 4px; transition: border-color 140ms ease, background 140ms ease; }
+    .bldg-btn:hover { border-color: rgba(184, 242, 107, 0.5); }
+    .bldg-btn.is-on { background: #1b2a21; border-color: #b8f26b; }
+    .bldg-readout { background: #121916; border: 1px solid rgba(242, 245, 243, 0.14); border-radius: 8px; padding: 24px; display: grid; gap: 16px; align-content: start; }
+
+    /* Screen 3: Contrasting Light Protocol Band */
+    .proto-grid { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 36px; }
+    @media (min-width: 900px) { .proto-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .proto-step { padding: 24px; border-radius: 6px; background: #ffffff; border: 1px solid #d5dcd6; display: grid; gap: 10px; align-content: start; }
+    .proto-num { font-size: 28px; font-weight: 600; color: #165a34; letter-spacing: -0.03em; }
+
+    /* Screen 4: Dark Unified Close + Footer */
+    footer.closing { background: #090d0b; border-top: 1px solid rgba(242, 245, 243, 0.12); justify-content: space-between; gap: 48px; }
+    .big-mark { font-size: clamp(44px, 8vw, 120px); font-weight: 600; letter-spacing: -0.05em; line-height: 0.92; color: #f2f5f3; }
+    .foot-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding-top: 24px; border-top: 1px solid rgba(242, 245, 243, 0.12); font-size: 13px; color: #94a39b; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn, .bldg-btn, .nav__link { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Concept 03: Night Watch | type: software | hero: dark command | radius: sharp | buttons: block | rhythm: light-band -->
+  <header class="nav">
+    <div class="wrap nav__bar">
+      <a class="skip-link" href="#top">Skip to content</a>
+      <a class="nav__brand" href="#top"><span class="nav__badge mono">LL</span>LostLink · DLSAU</a>
+      <nav class="nav__links" aria-label="Main">
+        <a class="nav__link" href="#matrix">Building matrix</a>
+        <a class="nav__link" href="#protocol">Claim protocol</a>
+        <a class="nav__link" href="#closing">LSB Room 102</a>
+      </nav>
+      <a class="btn btn--signal" href="#matrix">Lookup an item</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero-grid-bg" aria-labelledby="nw-h">
+      <div class="wrap">
+        <div class="hero-top">
+          <p class="status-line mono"><span class="status-dot"></span>LSB ROOM 102 CUSTODY DESK · 17 CAMPUS BUILDINGS</p>
+          <h1 id="nw-h">Campus property dispatch for DLSAU</h1>
+          <p class="muted" style="font-size:18px;max-width:50ch;">Check approved found custody by LL reference code, report missing gear after class, and verify claims with private 20-character proof.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;">
+            <a class="btn btn--signal" href="#matrix">Lookup an item</a>
+            <a class="btn btn--outline" href="#protocol">Report found property</a>
+          </div>
+        </div>
+
+        <div class="command-dock" aria-label="Interactive LL reference code lookup">
+          <div class="dock-bar">
+            <label for="ll-search" class="mono" style="font-size:12px;color:#b8f26b;">LL TAG OR ITEM</label>
+            <input id="ll-search" class="dock-input mono" type="text" placeholder="Try LL-4821, Library 2F, or Calculator" aria-label="Filter sample LL records">
+            <span class="mono" style="font-size:12px;color:#94a39b;">@dlsau.edu.ph verified</span>
+          </div>
+          <div class="dock-body" id="dock-results"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="matrix" aria-labelledby="mat-h">
+      <div class="wrap">
+        <div style="max-width:58ch;">
+          <h2 id="mat-h">Dispatch status across seventeen DLSAU locations</h2>
+          <p class="muted" style="margin-top:10px;">Select any campus building to inspect its reporting route into Life Science Building Room 102.</p>
+        </div>
+        <div class="matrix-layout">
+          <div class="bldg-matrix" id="bldg-matrix"></div>
+          <div class="bldg-readout" id="bldg-readout"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="light-band" id="protocol" aria-labelledby="pro-h">
+      <div class="wrap">
+        <div style="max-width:58ch;">
+          <h2 id="pro-h">Three steps from turn-in to verified release</h2>
+          <p class="muted" style="margin-top:10px;">Every report follows a clear chain of custody enforced by Discipline Office staff and database row-level security.</p>
+        </div>
+        <div class="proto-grid">
+          <article class="proto-step">
+            <span class="proto-num mono">01</span>
+            <h3>Upload photo with EXIF removed</h3>
+            <p class="muted" style="font-size:14px;">Client canvas re-encoding strips GPS coordinates and automatically enables ID Photo Shield for wallets and student IDs.</p>
+          </article>
+          <article class="proto-step">
+            <span class="proto-num mono">02</span>
+            <h3>Confirm physical drop-off at LSB 102</h3>
+            <p class="muted" style="font-size:14px;">Found reports wait in the intake queue until a DO officer verifies the physical item and approves it onto the live feed.</p>
+          </article>
+          <article class="proto-step">
+            <span class="proto-num mono">03</span>
+            <h3>Approve claim with 20-character proof</h3>
+            <p class="muted" style="font-size:14px;">Releasing an item logs the officer action in the audit trail and automatically closes competing pending claims.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="closing" id="closing">
+    <div class="wrap" style="display:grid;gap:40px;width:min(1280px, calc(100% - 48px));">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:24px;">
+        <div style="max-width:50ch;">
+          <h2>Lost something between lectures today?</h2>
+          <p class="muted" style="margin-top:10px;">Sign in with your @dlsau.edu.ph email to search approved custody records or post a Lost alert immediately.</p>
+        </div>
+        <a class="btn btn--signal" href="#top">Lookup an item</a>
+      </div>
+      <div class="big-mark mono" aria-hidden="true">LOSTLINK</div>
+      <div class="foot-bar">
+        <span>De La Salle Araneta University · Discipline Office (LSB Room 102)</span>
+        <span class="mono">Concept 03: Night Watch (Isolated Mockup)</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const ITEMS = [
+      { code: "LL-4821", name: "Black Bifold Wallet", loc: "Library 2F", status: "ID Shielded · LSB 102" },
+      { code: "LL-4819", name: "Scientific Calculator", loc: "Science Lab 302", status: "Approved · LSB 102" },
+      { code: "LL-4814", name: "Silver Keychain + USB", loc: "DVM Building", status: "Lost Alert · Owner" }
+    ];
+    function renderDock(q) {
+      const term = (q || "").trim().toLowerCase();
+      const box = document.getElementById("dock-results");
+      box.innerHTML = ITEMS.map(item => {
+        const hit = term && (item.code.toLowerCase().includes(term) || item.name.toLowerCase().includes(term) || item.loc.toLowerCase().includes(term));
+        return `
+          <div class="dock-item ${hit ? "is-match" : ""}">
+            <div style="display:flex;justify-content:space-between;font-size:12px;">
+              <span class="mono" style="color:#b8f26b;font-weight:600;">${item.code}</span>
+              <span style="color:#94a39b;">${item.loc}</span>
+            </div>
+            <strong style="font-size:15px;">${item.name}</strong>
+            <span class="mono" style="font-size:12px;color:#cbd6cf;">${item.status}</span>
+          </div>
+        `;
+      }).join("");
+    }
+    document.getElementById("ll-search").addEventListener("input", e => renderDock(e.target.value));
+    renderDock("");
+
+    const BUILDINGS = [
+      ["Library 2F", "Hotspot", "High-frequency desk & study carrel recoveries. Drop-off routes to LSB Room 102."],
+      ["Gate 2", "Hotspot", "Security checkpoint turn-ins logged daily and consolidated at LSB Room 102."],
+      ["DVM Building", "Hotspot", "CVMAS lecture halls and clinic corridors indexed under campus feed filters."],
+      ["2nd Cafeteria", "Hotspot", "Tumblers, IDs, and wallets left on dining tables route to the DO intake queue."],
+      ["LSB Room 102", "Custody Desk", "Central Discipline Office verification counter for drop-off confirmation and release."],
+      ["Science Lab 302", "Building", "Lab calculators, eyewear, and coats logged with EXIF-stripped verification photos."],
+      ["Admin Lobby", "Building", "Main entrance front desk handoffs tracked by LL reference code."],
+      ["Grandstand", "Building", "Outdoor seating and campus event recoveries indexed for student claims."],
+      ["Chapel steps", "Building", "Items turned in near the chapel route directly into the pending intake list."],
+      ["Gymnasium", "Building", "Bags, water bottles, and lanyards reported from athletics and PE periods."],
+      ["Institutional Activity Center", "Building", "Assembly and university event items logged under IAC building tags."],
+      ["The Forum", "Building", "Student lounge and organization meeting recoveries indexed on the feed."]
+    ];
+    let activeBldg = BUILDINGS[0][0];
+    function renderMatrix() {
+      const m = document.getElementById("bldg-matrix");
+      const r = document.getElementById("bldg-readout");
+      m.innerHTML = BUILDINGS.map(([name, role]) => `
+        <button class="bldg-btn ${name === activeBldg ? "is-on" : ""}" type="button" data-name="${name}">
+          <strong>${name}</strong>
+          <span class="mono" style="font-size:12px;color:${role === "Hotspot" || role === "Custody Desk" ? "#b8f26b" : "#94a39b"};">${role}</span>
+        </button>
+      `).join("");
+      const cur = BUILDINGS.find(b => b[0] === activeBldg) || BUILDINGS[0];
+      r.innerHTML = `
+        <span class="mono" style="font-size:12px;color:#b8f26b;">SELECTED CAMPUS ZONE · ${cur[1].toUpperCase()}</span>
+        <h3>${cur[0]}</h3>
+        <p class="muted" style="font-size:14px;">${cur[2]}</p>
+        <div style="border-top:1px solid rgba(242,245,243,0.12);padding-top:14px;display:grid;gap:8px;font-size:13px;">
+          <div style="display:flex;justify-content:space-between;"><span class="muted">Intake desk</span><span class="mono">LSB Room 102</span></div>
+          <div style="display:flex;justify-content:space-between;"><span class="muted">Claim proof minimum</span><span class="mono">20 characters</span></div>
+          <div style="display:flex;justify-content:space-between;"><span class="muted">Account gate</span><span class="mono">@dlsau.edu.ph</span></div>
+        </div>
+      `;
+      m.querySelectorAll(".bldg-btn").forEach(btn => {
+        btn.addEventListener("click", () => { activeBldg = btn.dataset.name; renderMatrix(); });
+      });
+    }
+    renderMatrix();
+  </script>
+</body>
+</html>

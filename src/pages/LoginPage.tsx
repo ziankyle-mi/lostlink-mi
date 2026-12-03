@@ -5,7 +5,7 @@ import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { PasswordField } from '../components/PasswordField';
 import { useFieldValidation, ValidationBubble } from '../components/ValidationBubble';
-import { useLostLink } from '../lib/store';
+import { useLostLinkActions, useLostLinkAuth } from '../lib/store';
 import { describeNextIntent, isAllowedLoginEmail, sanitizeNextPath } from '../lib/validation';
 
 const LOGIN_VALIDATORS = {
@@ -23,7 +23,8 @@ const LOGIN_VALIDATORS = {
 };
 
 export function LoginPage() {
-  const { currentUser, authReady, signIn, signInDemoRole, isLiveBackend } = useLostLink();
+  const { currentUser, authReady } = useLostLinkAuth();
+  const { signIn, signInDemoRole, isLiveBackend } = useLostLinkActions();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 

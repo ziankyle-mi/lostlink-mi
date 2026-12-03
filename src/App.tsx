@@ -13,11 +13,12 @@ import {
   LazyFeedPage,
   LazyLegalPage,
   LazyLoginPage,
+  LazyMessagesPage,
   LazyProfilePage,
   LazyRegisterPage,
   LazyResetPasswordPage,
 } from './lib/routes';
-import { LostLinkProvider, useLostLink } from './lib/store';
+import { LostLinkProvider, useLostLinkAuth } from './lib/store';
 import { LandingPage } from './pages/LandingPage';
 
 const LoginPage = LazyLoginPage.Component;
@@ -26,13 +27,14 @@ const AdminPage = LazyAdminPage.Component;
 const AdminUsersPage = LazyAdminUsersPage.Component;
 const FeedPage = LazyFeedPage.Component;
 const LegalPage = LazyLegalPage.Component;
+const MessagesPage = LazyMessagesPage.Component;
 const ProfilePage = LazyProfilePage.Component;
 const ResetPasswordPage = LazyResetPasswordPage.Component;
 
 const PAGE_FALLBACK = <div className="min-h-[100svh] bg-[#f6f7f2]" />;
 
 function RequireAuth({ children }: { children: ReactNode }) {
-  const { currentUser, authReady } = useLostLink();
+  const { currentUser, authReady } = useLostLinkAuth();
   const { pathname, search } = useLocation();
   if (!authReady) return PAGE_FALLBACK;
   if (!currentUser) {
@@ -44,7 +46,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
 }
 
 function RequireAdmin({ children }: { children: ReactNode }) {
-  const { currentUser, authReady } = useLostLink();
+  const { currentUser, authReady } = useLostLinkAuth();
   const { pathname, search } = useLocation();
   if (!authReady) return PAGE_FALLBACK;
   if (!currentUser) {
@@ -57,14 +59,14 @@ function RequireAdmin({ children }: { children: ReactNode }) {
 }
 
 function FeedRoute({ children }: { children: ReactNode }) {
-  const { currentUser, authReady } = useLostLink();
+  const { currentUser, authReady } = useLostLinkAuth();
   if (!authReady) return PAGE_FALLBACK;
   if (currentUser?.mustChangePassword) return <Navigate to="/reset-password" replace />;
   return <>{children}</>;
 }
 
 function RequirePasswordReset({ children }: { children: ReactNode }) {
-  const { currentUser, authReady } = useLostLink();
+  const { currentUser, authReady } = useLostLinkAuth();
   if (!authReady) return PAGE_FALLBACK;
   if (!currentUser) return <Navigate to="/login" replace />;
   if (!currentUser.mustChangePassword) {
@@ -141,6 +143,14 @@ const router = createBrowserRouter([
         element: (
           <RequireAuth>
             <ProfilePage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: '/messages',
+        element: (
+          <RequireAuth>
+            <MessagesPage />
           </RequireAuth>
         ),
       },

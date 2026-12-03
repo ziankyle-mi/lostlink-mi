@@ -48,7 +48,7 @@ export function PhotoSlider({
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#ecefe7]">
       <div
-        className="flex h-full w-full transition-transform duration-200 ease-out"
+        className="flex h-full w-full transition-transform duration-200 ease-[var(--ease-out)]"
         style={{ transform: `translateX(-${safeIndex * 100}%)` }}
       >
         {images.map((src, i) => (
@@ -57,7 +57,7 @@ export function PhotoSlider({
             src={src}
             alt={images.length > 1 ? `${alt} (photo ${i + 1} of ${images.length})` : alt}
             loading="lazy"
-            className="h-full w-full shrink-0 object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+            className="ll-hover-zoom h-full w-full shrink-0 object-cover"
           />
         ))}
       </div>
@@ -82,7 +82,7 @@ export function PhotoSlider({
               setIndex((safeIndex - 1 + images.length) % images.length);
             }}
             aria-label="Previous photo"
-            className="pointer-events-auto grid min-h-[44px] min-w-[44px] place-items-center rounded-full border border-[var(--color-line-strong)] bg-white/95 text-[#0a0a0a] hover:bg-white cursor-pointer"
+            className="pointer-events-auto grid min-h-[44px] min-w-[44px] place-items-center rounded-full border border-[var(--color-line-strong)] bg-white/95 text-[#0a0a0a] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-white active:scale-[0.94] cursor-pointer"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -96,7 +96,7 @@ export function PhotoSlider({
               setIndex((safeIndex + 1) % images.length);
             }}
             aria-label="Next photo"
-            className="pointer-events-auto grid min-h-[44px] min-w-[44px] place-items-center rounded-full border border-[var(--color-line-strong)] bg-white/95 text-[#0a0a0a] hover:bg-white cursor-pointer"
+            className="pointer-events-auto grid min-h-[44px] min-w-[44px] place-items-center rounded-full border border-[var(--color-line-strong)] bg-white/95 text-[#0a0a0a] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-white active:scale-[0.94] cursor-pointer"
           >
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>

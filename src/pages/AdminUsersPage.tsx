@@ -1,12 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Check, Copy, Eye, EyeOff, KeyRound, RefreshCw } from 'lucide-react';
+import { startTransition, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Check, Copy, Eye, EyeOff, KeyRound, MessageSquare, RefreshCw, Trash2 } from 'lucide-react';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { Toggletip, Tooltip } from '../components/InfoTip';
 import { StatusPill } from '../components/StatusPill';
 import { ValidationBubble } from '../components/ValidationBubble';
 import { initialsOf } from '../lib/constants';
-import { PROGRAMS_BY_COLLEGE, useLostLink } from '../lib/store';
+import { preloadRoute } from '../lib/routes';
+import {
+  PROGRAMS_BY_COLLEGE,
+  useLostLinkActions,
+  useLostLinkAuth,
+  useLostLinkPortal,
+} from '../lib/store';
 import { generateTempPassword } from '../lib/validation';
 import type { CollegeCode, UserRole } from '../types';
 
@@ -17,19 +24,18 @@ const COLLEGES: ('all' | CollegeCode)[] = [
 const ALL_PROGRAMS = Object.values(PROGRAMS_BY_COLLEGE).flat();
 
 export function AdminUsersPage() {
-  const {
-    currentUser,
-    profiles,
-    updateUserRole,
-    toggleUserActive,
-    issueTempPassword,
-  } = useLostLink();
+  const { currentUser } = useLostLinkAuth();
+  const { profiles } = useLostLinkPortal();
+  const { updateUserRole, toggleUserActive, deleteUser, issueTempPassword } = useLostLinkActions();
 
+  const [searchParams] = useSearchParams();
+  const paramUserId = searchParams.get('user');
   const [college, setCollege] = useState<'all' | CollegeCode>('all');
   const [program, setProgram] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
   const [search, setSearch] = useState('');
-  const [selectedId, setSelectedId] = useState(profiles[0]?.id ?? '');
+  const deferredSearch = useDeferredValue(search);
+  const [selectedId, setSelectedId] = useState(paramUserId ?? profiles[0]?.id ?? '');
   const [note, setNote] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
@@ -39,7 +45,14 @@ export function AdminUsersPage() {
   const [showIssued, setShowIssued] = useState(true);
   const [copied, setCopied] = useState(false);
   const [issuingPassword, setIssuingPassword] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletingUser, setDeletingUser] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (paramUserId) setSelectedId(paramUserId);
+  }, [paramUserId]);
 
   useEffect(() => {
     return () => {
@@ -53,7 +66,7 @@ export function AdminUsersPage() {
   );
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return profiles.filter((u) => {
       if (college !== 'all' && u.college !== college) return false;
       if (program !== 'all' && u.program !== program) return false;
@@ -64,7 +77,7 @@ export function AdminUsersPage() {
       }
       return true;
     });
-  }, [profiles, college, program, statusFilter, search]);
+  }, [profiles, college, program, statusFilter, deferredSearch]);
 
   const selected = useMemo(
     () => filtered.find((u) => u.id === selectedId) ?? filtered[0] ?? null,
@@ -85,6 +98,9 @@ export function AdminUsersPage() {
     setIssuedPassword(null);
     setShowIssued(true);
     setCopied(false);
+    setConfirmDelete(false);
+    setDeletingUser(false);
+    setDeleteError(null);
     if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = null;
@@ -117,14 +133,16 @@ export function AdminUsersPage() {
                   type="button"
                   aria-pressed={college === c}
                   onClick={() => {
-                    setCollege(c);
-                    if (c !== 'all' && program !== 'all' && !PROGRAMS_BY_COLLEGE[c].includes(program)) {
-                      setProgram('all');
-                    }
+                    startTransition(() => {
+                      setCollege(c);
+                      if (c !== 'all' && program !== 'all' && !PROGRAMS_BY_COLLEGE[c].includes(program)) {
+                        setProgram('all');
+                      }
+                    });
                   }}
-                  className={`min-h-[44px] rounded-lg border px-4 text-sm font-medium cursor-pointer ${college === c
+                  className={`min-h-[44px] rounded-lg border px-4 text-sm font-medium transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] cursor-pointer ${college === c
                       ? 'border-[#1f6b3a] bg-[#1f6b3a] text-white'
-                      : 'border-[var(--color-line-strong)] bg-white text-[#0a0a0a]'
+                      : 'border-[var(--color-line-strong)] bg-white text-[#0a0a0a] hover:bg-[#f6f7f2]'
                     }`}
                 >
                   {c === 'all' ? 'All colleges' : c}
@@ -238,7 +256,7 @@ export function AdminUsersPage() {
 
             <aside className="overflow-hidden rounded-xl border border-[var(--color-line-strong)] bg-white">
               <div className="flex items-center justify-between border-b border-[var(--color-line)] px-5 py-4">
-                <h2 className="text-base font-semibold">Account inspector</h2>
+                <h2 className="text-base font-semibold">Account Profile</h2>
                 {selected && (
                   <StatusPill
                     tone={selected.active ? 'green' : 'red'}
@@ -249,14 +267,27 @@ export function AdminUsersPage() {
 
               {selected ? (
                 <div className="grid gap-5 p-5">
-                  <div className="flex items-center gap-3">
-                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-[var(--color-line)] bg-[#f6f7f2] font-mono text-sm font-medium text-[#1f6b3a]">
-                      {initialsOf(selected.fullName)}
-                    </span>
-                    <div>
-                      <h3 className="text-[22px] font-semibold leading-tight">{selected.fullName}</h3>
-                      <p className="text-sm text-[#454545]">{selected.email}</p>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-[var(--color-line)] bg-[#f6f7f2] font-mono text-sm font-medium text-[#1f6b3a]">
+                        {initialsOf(selected.fullName)}
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="truncate text-[22px] font-semibold leading-tight">{selected.fullName}</h3>
+                        <p className="truncate text-sm text-[#454545]">{selected.email}</p>
+                      </div>
                     </div>
+                    {!isSelf && selected.role !== 'admin' && (
+                      <Link
+                        to={`/messages?user=${encodeURIComponent(selected.id)}`}
+                        viewTransition
+                        onPointerEnter={() => preloadRoute('/messages')}
+                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border border-[var(--color-line-strong)] bg-white px-3.5 text-sm font-medium text-[#0a0a0a] transition-colors hover:bg-[#f6f7f2]"
+                      >
+                        <MessageSquare className="h-4 w-4 text-[#1f6b3a]" aria-hidden="true" />
+                        <span>Message</span>
+                      </Link>
+                    )}
                   </div>
 
                   <dl className="divide-y divide-[var(--color-line)] border-y border-[var(--color-line)] text-sm">
@@ -531,6 +562,67 @@ export function AdminUsersPage() {
                     <p role="status" className="text-sm font-medium text-[#1f6b3a]">
                       {note}
                     </p>
+                  )}
+
+                  {!isSelf && (
+                    <div className="grid gap-2.5 border-t border-[var(--color-line)] pt-4">
+                      {!confirmDelete ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmDelete(true);
+                            setDeleteError(null);
+                          }}
+                          className="inline-flex h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#ef9a9a] bg-white px-4 text-sm font-medium text-[#991b1b] transition-colors hover:bg-[#fef2f2] cursor-pointer sm:w-fit"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          <span>Delete account</span>
+                        </button>
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[#f5b5b5] bg-[#fef2f2] p-3">
+                          <span className="text-xs font-medium text-[#991b1b]">
+                            Permanently delete {selected.fullName} and their reports, claims, and messages?
+                          </span>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={deletingUser}
+                              onClick={() => setConfirmDelete(false)}
+                              className="inline-flex h-[44px] items-center justify-center rounded-lg border border-[var(--color-line-strong)] bg-white px-3.5 text-xs font-medium text-[#0a0a0a] hover:bg-[#f6f7f2] disabled:opacity-50 cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingUser}
+                              onClick={async () => {
+                                const targetId = selected.id;
+                                const targetEmail = selected.email;
+                                setDeletingUser(true);
+                                setDeleteError(null);
+                                const res = await deleteUser(targetId);
+                                if (activeIdRef.current !== targetId) return;
+                                setDeletingUser(false);
+                                if (!res.ok) {
+                                  setDeleteError(res.error ?? 'Could not delete account.');
+                                  return;
+                                }
+                                setConfirmDelete(false);
+                                setNote(`Deleted account ${targetEmail}.`);
+                              }}
+                              className="inline-flex h-[44px] items-center justify-center rounded-lg bg-[#b91c1c] px-4 text-xs font-medium text-white hover:bg-[#991b1b] disabled:opacity-60 cursor-pointer"
+                            >
+                              {deletingUser ? 'Deleting…' : 'Confirm delete'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      {deleteError && (
+                        <p role="alert" className="text-xs font-medium text-[#991b1b]">
+                          {deleteError}
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
               ) : (

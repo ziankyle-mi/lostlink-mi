@@ -18,7 +18,7 @@ Living reference of implemented roles, workflows, and security boundaries in the
 ## 2. Campus Feed & Discovery (`/feed`)
 
 - **Feeds**: Approved **Found** items held at Life Science Building Room 102 and **Lost** alerts reported by owners.
-- **Filtering**: Search (item name, description, `LL-XXXXX` code), category, 17 campus buildings, and type tabs.
+- **Filtering & Local Photo Scan**: Search (item name, description, `LL-XXXXX` code), category, 17 campus buildings, type tabs, plus a `44×44px` **Scan** button (`src/lib/imageRecognition.ts`) that runs on-device MobileNet V2 + foreground color matching to rank best-fit approved items first without exposing `hidePhoto = true` images.
 - **Inspect Modal (`InspectDialog.tsx`)**: Multi-photo slider, building/category/date metadata, one-click reference code copy, and contextual form:
   - **Found items** → Private **Ownership Proof** claim (`>= 20` characters, visible only to claimant and DO admins).
   - **Lost items** → **Sighting / Turn-in Note** (`>= 20` characters) recorded in `public.sightings` and delivered as notifications to the owner and sender (no fake claim created).
@@ -30,7 +30,8 @@ Living reference of implemented roles, workflows, and security boundaries in the
 - **Found Item**: Starts as `pending` (`Pending physical drop-off at LSB Room 102`), requires 1–3 photos when connected to live Supabase, and generates an `LL-XXXXX` reference code.
 - **Lost Item**: Publishes directly to `approved` (`Reported by owner · Awaiting turn-in`) with optional photos.
 - **Image Validation & EXIF Stripping (`src/lib/validation.ts`)**: Magic-byte verification (PNG, JPG, WebP, max 5 MB) followed by client-side `<canvas>` re-encoding (max 1600px, WebP/JPEG) to strip EXIF GPS/camera metadata before upload.
-- **ID Photo Shield**: Enabled automatically for `IDs, Cards & Wallets` (or manually via toggle). Non-admins see a redacted shield state and Storage RLS denies signed URL access; DO Admins can view shielded images and toggle the shield.
+- **ID Photo Shield**: Enabled automatically for `IDs, Cards & Wallets` (or manually via toggle, and auto-suggested when local Slot-1 photo recognition detects a wallet, ID card, or document). Non-admins see a redacted shield state and Storage RLS denies signed URL access; DO Admins can view shielded images and toggle the shield.
+- **Local Photo Recognition & Duplicate Check (`src/lib/imageRecognition.ts`)**: Lazy-loads quantized MobileNet V2 weights from `public/models/mobilenet/` on first scan (zero API keys, offline-capable) with `<canvas>` perimeter-subtracted color sampling to suggest item name/category and surface up to 3 opposite-type matches (`Inspect` modal preview) before submission.
 
 ---
 
@@ -55,13 +56,21 @@ Living reference of implemented roles, workflows, and security boundaries in the
 ## 6. Campus Accounts Directory (`/admin/users`)
 
 - Filter verified `@dlsau.edu.ph` accounts by college (`CAST`, `CVMAS`, `CBMA`, `COED`), degree program, active/suspended status, or search (name, Student ID `YYYY-00-XXXXXX`, email).
-- Update role (`user` ↔ `admin`), suspend/reactivate accounts (with self-protection), and issue one-time CSPRNG temporary passwords (`LL-XXXX-XXXX-XXXX`) via the `admin-reset-password` Edge Function.
+- Inspect details in **Account Profile**, jump to direct DO Inbox messaging, update role (`user` ↔ `admin`), suspend/reactivate or permanently delete accounts (2-step confirmation with self-protection via `admin-delete-user`), and issue one-time CSPRNG temporary passwords (`LL-XXXX-XXXX-XXXX`) via the `admin-reset-password` Edge Function.
 
 ---
 
-## 7. Security & Realtime
+## 7. Discipline Office Chat (`/messages`)
 
-- **Row Level Security**: `ENABLE` + `FORCE ROW LEVEL SECURITY` on all 7 public tables; `0` Supabase Security Advisor warnings.
+- **Direct Channel**: Private 1-to-DO messaging between each verified `@dlsau.edu.ph` user and LSB Room 102 DO Admins stored in `public.do_messages`.
+- **Optional Item Reference**: Users and DO Admins can attach a relevant item (`LL-XXXXX`) as message context or jump straight from My Activity, Claim Dossier, or Account Profile.
+- **Read State & Realtime**: Live `INSERT`/`UPDATE` Postgres Realtime sync updates active threads, `Seen`/`Sent` receipts, and unread badges in the navigation bar. Immutable update trigger locks all columns except `read_at`.
+
+---
+
+## 8. Security & Realtime
+
+- **Row Level Security**: `ENABLE` + `FORCE ROW LEVEL SECURITY` on all 8 public tables; `0` Supabase Security Advisor regressions.
 - **Private Storage**: `item-photos` bucket (`public = false`) served via single-batch signed URLs (`createSignedUrls`), never signing `hide_photo = true` paths for non-admins.
-- **Realtime**: Postgres change subscriptions on `notifications` (filtered per user) and `broadcasts`.
+- **Realtime**: Postgres change subscriptions on `notifications` (filtered per user), `broadcasts`, and `do_messages` (filtered per user for non-admins, all threads for DO Admins).
 - **Offline Demo Mode**: When Supabase env vars are absent, the app runs against in-memory/localStorage demo fixtures without writing live PII locally.

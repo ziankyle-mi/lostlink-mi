@@ -1,9 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type Context, type ReactNode } from 'react';
 import type {
   AccountType,
   AdminLogEntry,
   Broadcast,
   BroadcastTier,
+  ChatMessage,
   Claim,
   CollegeCode,
   Item,
@@ -15,22 +16,22 @@ import type {
 import { supabase } from './supabase';
 import {
   ITEM_PHOTOS_BUCKET,
-  fetchPortalSnapshot,
   fetchPublicSnapshot,
+  fetchSessionSnapshot,
   mapAdminLog,
   mapBroadcast,
+  mapChatMessage,
   mapClaim,
   mapItem,
   mapNotification,
-  mapProfile,
   signItemImages,
   uploadItemPhotos,
   type AdminLogRow,
   type BroadcastRow,
+  type ChatMessageRow,
   type ClaimRow,
   type ItemRow,
   type NotificationRow,
-  type ProfileRow,
 } from './supabaseData';
 import {
   CAMPUS_BUILDINGS,
@@ -118,6 +119,7 @@ function loadDemoState(fallback: PersistedState): PersistedState {
         : fallback.notifications,
       broadcasts: Array.isArray(parsed.broadcasts) ? parsed.broadcasts : fallback.broadcasts,
       adminLog: Array.isArray(parsed.adminLog) ? parsed.adminLog : fallback.adminLog,
+      messages: Array.isArray(parsed.messages) ? parsed.messages : fallback.messages,
     };
   } catch {
     return fallback;
@@ -144,11 +146,25 @@ interface CreateItemInput {
   hidePhoto?: boolean;
 }
 
-interface LostLinkContextValue extends PersistedState {
+interface LostLinkAuthValue {
   currentUser: Profile | null;
   authReady: boolean;
-  isLiveBackend: boolean;
   syncError: string | null;
+}
+
+interface LostLinkItemsValue {
+  items: Item[];
+  broadcasts: Broadcast[];
+}
+
+interface LostLinkPortalValue {
+  profiles: Profile[];
+  claims: Claim[];
+  adminLog: AdminLogEntry[];
+}
+
+interface LostLinkActionsValue {
+  isLiveBackend: boolean;
   clearSyncError: () => void;
   signIn: (email: string, password: string) => Promise<{ ok: boolean; error?: string; user?: Profile }>;
   signInDemoRole: (role: 'student' | 'admin') => Profile | undefined;
@@ -174,13 +190,25 @@ interface LostLinkContextValue extends PersistedState {
   removeBroadcast: (id: string) => void;
   updateUserRole: (userId: string, role: UserRole) => void;
   toggleUserActive: (userId: string) => void;
+  deleteUser: (userId: string) => Promise<{ ok: boolean; error?: string }>;
   issueTempPassword: (
     userId: string,
     options?: { newPassword?: string; requireReset?: boolean }
   ) => Promise<{ ok: boolean; tempPassword?: string; error?: string }>;
+  sendMessage: (
+    targetUserId: string,
+    body: string,
+    itemId?: string | null
+  ) => Promise<{ ok: boolean; error?: string }>;
+  markThreadRead: (threadUserId: string) => void;
 }
 
-const LostLinkContext = createContext<LostLinkContextValue | null>(null);
+const AuthContext = createContext<LostLinkAuthValue | null>(null);
+const ItemsContext = createContext<LostLinkItemsValue | null>(null);
+const PortalContext = createContext<LostLinkPortalValue | null>(null);
+const NotificationsContext = createContext<Notification[] | null>(null);
+const MessagesContext = createContext<ChatMessage[] | null>(null);
+const ActionsContext = createContext<LostLinkActionsValue | null>(null);
 
 export function LostLinkProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<PersistedState>(EMPTY_STATE);
@@ -221,28 +249,21 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
     hydratedUserRef.current = userId;
     const promise = (async (): Promise<Profile | null> => {
       try {
-        const { data: profileRow, error } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', userId)
-          .single();
+        const res = await fetchSessionSnapshot(supabase, userId);
         if (hydratedUserRef.current !== userId) return null;
-        if (error || !profileRow) {
+        if (!res) {
           hydratedUserRef.current = null;
           setState(EMPTY_STATE);
           return null;
         }
-        const profile = mapProfile(profileRow as ProfileRow);
-        if (!profile.active) {
+        if (!res.user.active) {
           hydratedUserRef.current = null;
           await supabase.auth.signOut();
           setState(EMPTY_STATE);
           return null;
         }
-        const snapshot = await fetchPortalSnapshot(supabase, profile);
-        if (hydratedUserRef.current !== userId) return null;
-        setState({ currentUserId: profile.id, ...snapshot });
-        return profile;
+        setState({ currentUserId: res.user.id, ...res.snapshot });
+        return res.user;
       } catch {
         if (hydratedUserRef.current === userId) hydratedUserRef.current = null;
         return null;
@@ -347,12 +368,15 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
     }
   }, [state, authReady]);
 
-  // Live Realtime notifications & broadcasts subscription
+  // Live Realtime notifications, broadcasts, and DO chat subscription
   useEffect(() => {
     if (!supabase || !currentUser?.id) return;
     const client = supabase;
     const uid = currentUser.id;
+    const isAdminUser = currentUser.role === 'admin';
     let active = true;
+
+    const chatFilter = isAdminUser ? undefined : `user_id=eq.${uid}`;
 
     const channel = client
       .channel(`portal-${uid}`)
@@ -382,13 +406,52 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
           }));
         }
       })
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'do_messages',
+          ...(chatFilter ? { filter: chatFilter } : {}),
+        },
+        (payload) => {
+          if (!active) return;
+          const next = mapChatMessage(payload.new as ChatMessageRow);
+          setState((prev) =>
+            prev.messages.some((m) => m.id === next.id)
+              ? prev
+              : { ...prev, messages: [...prev.messages, next] }
+          );
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'do_messages',
+          ...(chatFilter ? { filter: chatFilter } : {}),
+        },
+        (payload) => {
+          if (!active) return;
+          const updated = mapChatMessage(payload.new as ChatMessageRow);
+          setState((prev) => {
+            const cur = prev.messages.find((m) => m.id === updated.id);
+            if (!cur || cur.readAt === updated.readAt) return prev;
+            return {
+              ...prev,
+              messages: prev.messages.map((m) => (m.id === updated.id ? updated : m)),
+            };
+          });
+        }
+      )
       .subscribe();
 
     return () => {
       active = false;
       void client.removeChannel(channel);
     };
-  }, [currentUser?.id]);
+  }, [currentUser?.id, currentUser?.role]);
 
   const appendLiveAdminLog = useCallback(
     async (action: string, targetLabel: string, detail: string) => {
@@ -635,12 +698,10 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
           }
           return { ok: false, error: error?.message ?? 'Could not save report.' };
         }
-        await supabase.from('notifications').insert({ user_id: user.id, message: notifMsg });
-        const [signedItem] = await signItemImages(
-          supabase,
-          [mapItem(itemRow as ItemRow)],
-          user.role === 'admin'
-        );
+        const [, [signedItem]] = await Promise.all([
+          supabase.from('notifications').insert({ user_id: user.id, message: notifMsg }),
+          signItemImages(supabase, [mapItem(itemRow as ItemRow)], user.role === 'admin'),
+        ]);
         setState((prev) => ({ ...prev, items: [signedItem, ...prev.items] }));
         return { ok: true, item: signedItem };
       } catch (err) {
@@ -912,8 +973,10 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
             await hydrateUser(admin.id, true);
             return;
           }
-          await client.from('notifications').insert({ user_id: target.reporterId, message: notifMsg });
-          await appendLiveAdminLog('confirm_intake', target.referenceCode, detail);
+          await Promise.all([
+            client.from('notifications').insert({ user_id: target.reporterId, message: notifMsg }),
+            appendLiveAdminLog('confirm_intake', target.referenceCode, detail),
+          ]);
         });
       }
     },
@@ -957,8 +1020,10 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
             await hydrateUser(admin.id, true);
             return;
           }
-          await client.from('notifications').insert({ user_id: target.reporterId, message: notifMsg });
-          await appendLiveAdminLog('reject_intake', target.referenceCode, cleanReason);
+          await Promise.all([
+            client.from('notifications').insert({ user_id: target.reporterId, message: notifMsg }),
+            appendLiveAdminLog('reject_intake', target.referenceCode, cleanReason),
+          ]);
         });
       }
     },
@@ -1056,23 +1121,28 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
             await hydrateUser(admin.id, true);
             return;
           }
+          const followUps: PromiseLike<unknown>[] = [
+            client.from('notifications').insert({ user_id: claim.claimantId, message: notifMsg }),
+            appendLiveAdminLog(logAction, refCode, logDetail),
+          ];
           if (decision === 'verified') {
-            await client
-              .from('claims')
-              .update({
-                status: 'denied',
-                denial_reason: 'Item verified and released to another claimant.',
-              })
-              .eq('item_id', claim.itemId)
-              .eq('status', 'pending')
-              .neq('id', claimId);
-            await client
-              .from('items')
-              .update({ status: 'resolved', custody_note: 'Released to owner' })
-              .eq('id', claim.itemId);
+            followUps.push(
+              client
+                .from('claims')
+                .update({
+                  status: 'denied',
+                  denial_reason: 'Item verified and released to another claimant.',
+                })
+                .eq('item_id', claim.itemId)
+                .eq('status', 'pending')
+                .neq('id', claimId),
+              client
+                .from('items')
+                .update({ status: 'resolved', custody_note: 'Released to owner' })
+                .eq('id', claim.itemId)
+            );
           }
-          await client.from('notifications').insert({ user_id: claim.claimantId, message: notifMsg });
-          await appendLiveAdminLog(logAction, refCode, logDetail);
+          await Promise.all(followUps);
         });
       }
     },
@@ -1161,12 +1231,14 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
             await hydrateUser(admin.id, true);
             return;
           }
-          await client
-            .from('claims')
-            .update({ status: 'denied', denial_reason: 'Item turned over for campus donation.' })
-            .eq('item_id', itemId)
-            .eq('status', 'pending');
-          await appendLiveAdminLog('donation_turnover', target.referenceCode, detail);
+          await Promise.all([
+            client
+              .from('claims')
+              .update({ status: 'denied', denial_reason: 'Item turned over for campus donation.' })
+              .eq('item_id', itemId)
+              .eq('status', 'pending'),
+            appendLiveAdminLog('donation_turnover', target.referenceCode, detail),
+          ]);
         });
       }
     },
@@ -1361,6 +1433,137 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
     [hydrateUser]
   );
 
+  const deleteUser = useCallback(
+    async (userId: string) => {
+      const admin = currentUserRef.current;
+      if (admin?.role !== 'admin' || userId === admin.id) {
+        return { ok: false, error: 'Unauthorized action.' };
+      }
+      const target = stateRef.current.profiles.find((p) => p.id === userId);
+      if (!target) return { ok: false, error: 'Account not found.' };
+
+      if (supabase) {
+        const { data, error } = await supabase.functions.invoke<{ ok?: boolean; error?: string }>(
+          'admin-delete-user',
+          { body: { targetUserId: userId } }
+        );
+        if (error || !data?.ok) {
+          return { ok: false, error: data?.error ?? error?.message ?? 'Could not delete account.' };
+        }
+        await hydrateUser(admin.id, true);
+        return { ok: true };
+      }
+
+      const detail = `Deleted campus account for ${target.fullName} (${target.email}).`;
+      setState((prev) => {
+        const removedItemIds = new Set(
+          prev.items.filter((i) => i.reporterId === userId).map((i) => i.id)
+        );
+        return {
+          ...prev,
+          profiles: prev.profiles.filter((p) => p.id !== userId),
+          items: prev.items.filter((i) => i.reporterId !== userId),
+          claims: prev.claims.filter(
+            (c) => c.claimantId !== userId && !removedItemIds.has(c.itemId)
+          ),
+          notifications: prev.notifications.filter((n) => n.userId !== userId),
+          messages: prev.messages.filter((m) => m.userId !== userId && m.senderId !== userId),
+          ...withDemoMeta(prev, admin.id, ['delete_user', target.email, detail]),
+        };
+      });
+      return { ok: true };
+    },
+    [hydrateUser]
+  );
+
+  const sendMessage = useCallback(
+    async (targetUserId: string, body: string, itemId?: string | null) => {
+      const user = currentUserRef.current;
+      if (!user) return { ok: false, error: 'Please sign in first.' };
+      const clean = body.trim();
+      if (!clean) return { ok: false, error: 'Write a message before sending.' };
+      if (clean.length > 2000) {
+        return { ok: false, error: 'Messages are limited to 2,000 characters.' };
+      }
+
+      const isAdminUser = user.role === 'admin';
+      const threadUserId = isAdminUser ? targetUserId : user.id;
+      if (!threadUserId) return { ok: false, error: 'Select an account to message.' };
+
+      if (supabase) {
+        const { data, error } = await supabase
+          .from('do_messages')
+          .insert({
+            user_id: threadUserId,
+            sender_id: user.id,
+            sender_role: user.role,
+            item_id: itemId ?? null,
+            body: clean,
+          })
+          .select()
+          .single();
+        if (error || !data) {
+          return { ok: false, error: error?.message ?? 'Could not send message.' };
+        }
+        const next = mapChatMessage(data as ChatMessageRow);
+        setState((prev) =>
+          prev.messages.some((m) => m.id === next.id)
+            ? prev
+            : { ...prev, messages: [...prev.messages, next] }
+        );
+        return { ok: true };
+      }
+
+      const next: ChatMessage = {
+        id: makeId('msg'),
+        userId: threadUserId,
+        senderId: user.id,
+        senderRole: user.role,
+        itemId: itemId ?? null,
+        body: clean,
+        readAt: null,
+        createdAt: new Date().toISOString(),
+      };
+      setState((prev) => ({ ...prev, messages: [...prev.messages, next] }));
+      return { ok: true };
+    },
+    []
+  );
+
+  const markThreadRead = useCallback((threadUserId: string) => {
+    const user = currentUserRef.current;
+    if (!user) return;
+    const isAdminUser = user.role === 'admin';
+    const effectiveUserId = isAdminUser ? threadUserId : user.id;
+    const incomingRole: UserRole = isAdminUser ? 'user' : 'admin';
+    const hasUnread = stateRef.current.messages.some(
+      (m) => m.userId === effectiveUserId && m.senderRole === incomingRole && !m.readAt
+    );
+    if (!hasUnread) return;
+
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      messages: prev.messages.map((m) =>
+        m.userId === effectiveUserId && m.senderRole === incomingRole && !m.readAt
+          ? { ...m, readAt: now }
+          : m
+      ),
+    }));
+
+    if (supabase) {
+      const client = supabase;
+      runLiveTask(async () => {
+        await client
+          .from('do_messages')
+          .update({ read_at: now })
+          .eq('user_id', effectiveUserId)
+          .eq('sender_role', incomingRole)
+          .is('read_at', null);
+      });
+    }
+  }, [runLiveTask]);
+
   const isAdmin = currentUser?.role === 'admin';
   const exposedItems = useMemo(
     () =>
@@ -1372,15 +1575,28 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
     [state.items, isAdmin]
   );
 
-  const contextValue = useMemo<LostLinkContextValue>(
+  const authValue = useMemo<LostLinkAuthValue>(
+    () => ({ currentUser, authReady, syncError }),
+    [currentUser, authReady, syncError]
+  );
+
+  const itemsValue = useMemo<LostLinkItemsValue>(
+    () => ({ items: exposedItems, broadcasts: state.broadcasts }),
+    [exposedItems, state.broadcasts]
+  );
+
+  const portalValue = useMemo<LostLinkPortalValue>(
     () => ({
-      ...state,
-      items: exposedItems,
+      profiles: state.profiles,
+      claims: state.claims,
       adminLog: isAdmin ? state.adminLog : EMPTY_STATE.adminLog,
-      currentUser,
-      authReady,
+    }),
+    [state.profiles, state.claims, state.adminLog, isAdmin]
+  );
+
+  const actionsValue = useMemo<LostLinkActionsValue>(
+    () => ({
       isLiveBackend: Boolean(supabase),
-      syncError,
       clearSyncError,
       signIn,
       signInDemoRole,
@@ -1404,15 +1620,12 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
       removeBroadcast,
       updateUserRole,
       toggleUserActive,
+      deleteUser,
       issueTempPassword,
+      sendMessage,
+      markThreadRead,
     }),
     [
-      state,
-      exposedItems,
-      isAdmin,
-      currentUser,
-      authReady,
-      syncError,
       clearSyncError,
       signIn,
       signInDemoRole,
@@ -1436,15 +1649,54 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
       removeBroadcast,
       updateUserRole,
       toggleUserActive,
+      deleteUser,
       issueTempPassword,
+      sendMessage,
+      markThreadRead,
     ]
   );
 
-  return <LostLinkContext.Provider value={contextValue}>{children}</LostLinkContext.Provider>;
+  return (
+    <ActionsContext.Provider value={actionsValue}>
+      <AuthContext.Provider value={authValue}>
+        <ItemsContext.Provider value={itemsValue}>
+          <PortalContext.Provider value={portalValue}>
+            <NotificationsContext.Provider value={state.notifications}>
+              <MessagesContext.Provider value={state.messages}>{children}</MessagesContext.Provider>
+            </NotificationsContext.Provider>
+          </PortalContext.Provider>
+        </ItemsContext.Provider>
+      </AuthContext.Provider>
+    </ActionsContext.Provider>
+  );
 }
 
-export function useLostLink() {
-  const ctx = useContext(LostLinkContext);
-  if (!ctx) throw new Error('useLostLink must be used inside LostLinkProvider');
-  return ctx;
+function useRequiredContext<T>(ctx: Context<T | null>, name: string): T {
+  const val = useContext(ctx);
+  if (val === null) throw new Error(`${name} must be used inside LostLinkProvider`);
+  return val;
+}
+
+export function useLostLinkAuth(): LostLinkAuthValue {
+  return useRequiredContext(AuthContext, 'useLostLinkAuth');
+}
+
+export function useLostLinkItems(): LostLinkItemsValue {
+  return useRequiredContext(ItemsContext, 'useLostLinkItems');
+}
+
+export function useLostLinkPortal(): LostLinkPortalValue {
+  return useRequiredContext(PortalContext, 'useLostLinkPortal');
+}
+
+export function useLostLinkNotifications(): Notification[] {
+  return useRequiredContext(NotificationsContext, 'useLostLinkNotifications');
+}
+
+export function useLostLinkMessages(): ChatMessage[] {
+  return useRequiredContext(MessagesContext, 'useLostLinkMessages');
+}
+
+export function useLostLinkActions(): LostLinkActionsValue {
+  return useRequiredContext(ActionsContext, 'useLostLinkActions');
 }

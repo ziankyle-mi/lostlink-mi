@@ -5,11 +5,12 @@ import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { PasswordField } from '../components/PasswordField';
 import { useFieldValidation } from '../components/ValidationBubble';
-import { useLostLink } from '../lib/store';
+import { useLostLinkActions, useLostLinkAuth } from '../lib/store';
 import { sanitizeNextPath } from '../lib/validation';
 
 export function ResetPasswordPage() {
-  const { currentUser, completePasswordReset, signOut } = useLostLink();
+  const { currentUser } = useLostLinkAuth();
+  const { completePasswordReset, signOut } = useLostLinkActions();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const nextPath = sanitizeNextPath(searchParams.get('next'));

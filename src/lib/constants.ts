@@ -1,6 +1,7 @@
 import type {
   AdminLogEntry,
   Broadcast,
+  ChatMessage,
   Claim,
   CollegeCode,
   Item,
@@ -58,6 +59,7 @@ export interface PersistedState {
   notifications: Notification[];
   broadcasts: Broadcast[];
   adminLog: AdminLogEntry[];
+  messages: ChatMessage[];
 }
 
 export const EMPTY_STATE: PersistedState = {
@@ -68,6 +70,7 @@ export const EMPTY_STATE: PersistedState = {
   notifications: [],
   broadcasts: [],
   adminLog: [],
+  messages: [],
 };
 
 export function initialsOf(name: string, fallback = 'DL'): string {

@@ -6,8 +6,18 @@ function lazyNamed<T extends ComponentType<any>, M extends Record<string, unknow
   loader: () => Promise<M>,
   exportName: keyof M
 ) {
-  const loadDefault: ModuleLoader<T> = () =>
-    loader().then((mod) => ({ default: mod[exportName] as T }));
+  let cached: Promise<{ default: T }> | null = null;
+  const loadDefault: ModuleLoader<T> = () => {
+    if (!cached) {
+      cached = loader()
+        .then((mod) => ({ default: mod[exportName] as T }))
+        .catch((err) => {
+          cached = null;
+          throw err;
+        });
+    }
+    return cached;
+  };
   return {
     Component: lazy(loadDefault),
     preload: loadDefault,
@@ -22,6 +32,7 @@ export const LazyResetPasswordPage = lazyNamed(
 );
 export const LazyFeedPage = lazyNamed(() => import('../pages/FeedPage'), 'FeedPage');
 export const LazyProfilePage = lazyNamed(() => import('../pages/ProfilePage'), 'ProfilePage');
+export const LazyMessagesPage = lazyNamed(() => import('../pages/MessagesPage'), 'MessagesPage');
 export const LazyAdminPage = lazyNamed(() => import('../pages/AdminPage'), 'AdminPage');
 export const LazyAdminUsersPage = lazyNamed(
   () => import('../pages/AdminUsersPage'),
@@ -35,6 +46,7 @@ const ROUTE_PRELOADERS: Record<string, () => Promise<unknown>> = {
   '/reset-password': LazyResetPasswordPage.preload,
   '/feed': LazyFeedPage.preload,
   '/profile': LazyProfilePage.preload,
+  '/messages': LazyMessagesPage.preload,
   '/admin': LazyAdminPage.preload,
   '/admin/users': LazyAdminUsersPage.preload,
   '/privacy': LazyLegalPage.preload,

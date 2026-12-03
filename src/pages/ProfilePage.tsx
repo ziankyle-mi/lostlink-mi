@@ -1,11 +1,17 @@
-import { useMemo, useState } from 'react';
+import { startTransition, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ClipboardList, PackageCheck, ShieldCheck } from 'lucide-react';
+import { ClipboardList, MessageSquare, PackageCheck, ShieldCheck } from 'lucide-react';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { PhotoSlider } from '../components/PhotoSlider';
 import { initialsOf } from '../lib/constants';
-import { useLostLink } from '../lib/store';
+import { preloadRoute } from '../lib/routes';
+import {
+  useLostLinkActions,
+  useLostLinkAuth,
+  useLostLinkItems,
+  useLostLinkPortal,
+} from '../lib/store';
 import type { Claim, Item } from '../types';
 
 type InboxFilter = 'all' | 'claim' | 'report';
@@ -117,7 +123,10 @@ function itemToEntry(item: Item): ActivityEntry {
 }
 
 export function ProfilePage() {
-  const { currentUser, items, claims, withdrawClaim, deleteItem } = useLostLink();
+  const { currentUser } = useLostLinkAuth();
+  const { items } = useLostLinkItems();
+  const { claims } = useLostLinkPortal();
+  const { withdrawClaim, deleteItem } = useLostLinkActions();
   const [filter, setFilter] = useState<InboxFilter>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -270,10 +279,10 @@ export function ProfilePage() {
                     type="button"
                     aria-pressed={filter === key}
                     onClick={() => {
-                      setFilter(key);
+                      startTransition(() => setFilter(key));
                       setConfirmDeleteId(null);
                     }}
-                    className={`min-h-[44px] rounded-[7px] text-[13px] font-medium transition-colors cursor-pointer ${
+                    className={`min-h-[44px] rounded-[7px] text-[13px] font-medium transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] cursor-pointer ${
                       filter === key
                         ? 'bg-white text-[#0a0a0a] shadow-[0_1px_2px_rgba(10,10,10,0.08)]'
                         : 'text-[#525252] hover:text-[#0a0a0a]'
@@ -349,7 +358,9 @@ export function ProfilePage() {
                 <Link
                   to="/feed"
                   viewTransition
-                  className="inline-flex min-h-[44px] items-center rounded-lg bg-[#1f6b3a] px-4 text-sm font-medium text-white transition-colors hover:bg-[#19562e]"
+                  onPointerEnter={() => preloadRoute('/feed')}
+                  onFocus={() => preloadRoute('/feed')}
+                  className="inline-flex min-h-[44px] items-center rounded-lg bg-[#1f6b3a] px-4 text-sm font-medium text-white transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#19562e] active:scale-[0.985]"
                 >
                   Browse Campus Feed
                 </Link>
@@ -429,54 +440,70 @@ export function ProfilePage() {
                     {selected.nextAction}
                   </p>
 
-                  {selected.canWithdraw && selectedClaimId ? (
-                    <button
-                      type="button"
-                      onClick={() => withdrawClaim(selectedClaimId)}
-                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg border border-[var(--color-line-strong)] bg-white px-4 text-sm font-medium text-[#0a0a0a] transition-colors hover:bg-[#ecefe7] cursor-pointer"
-                    >
-                      Withdraw claim
-                    </button>
-                  ) : canDeleteSelectedReport && selectedItem ? (
-                    confirmDeleteId === selectedItem.id ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            deleteItem(selectedItem.id);
-                            setConfirmDeleteId(null);
-                            setSelectedId(null);
-                          }}
-                          className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg bg-[#b91c1c] px-4 text-sm font-medium text-white transition-colors hover:bg-[#991b1b] cursor-pointer"
-                        >
-                          Confirm delete
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg border border-[var(--color-line-strong)] bg-white px-4 text-sm font-medium text-[#0a0a0a] transition-colors hover:bg-[#ecefe7] cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {currentUser?.role !== 'admin' && selectedItem && (
+                      <Link
+                        to={`/messages?item=${encodeURIComponent(selectedItem.id)}`}
+                        viewTransition
+                        onPointerEnter={() => preloadRoute('/messages')}
+                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border border-[var(--color-line-strong)] bg-white px-3.5 text-sm font-medium text-[#0a0a0a] transition-colors hover:bg-[#ecefe7]"
+                      >
+                        <MessageSquare className="h-4 w-4 text-[#1f6b3a]" aria-hidden="true" />
+                        <span>Message DO</span>
+                      </Link>
+                    )}
+
+                    {selected.canWithdraw && selectedClaimId ? (
                       <button
                         type="button"
-                        onClick={() => setConfirmDeleteId(selectedItem.id)}
-                        className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg border border-[#ef9a9a] bg-white px-4 text-sm font-medium text-[#991b1b] transition-colors hover:bg-[#fef2f2] cursor-pointer"
+                        onClick={() => withdrawClaim(selectedClaimId)}
+                        className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg border border-[var(--color-line-strong)] bg-white px-4 text-sm font-medium text-[#0a0a0a] transition-colors hover:bg-[#ecefe7] cursor-pointer"
                       >
-                        Delete report
+                        Withdraw claim
                       </button>
-                    )
-                  ) : (
-                    <Link
-                      to="/feed"
-                      viewTransition
-                      className="inline-flex min-h-[44px] shrink-0 items-center text-sm font-medium text-[#1f6b3a] underline-offset-4 hover:underline"
-                    >
-                      Browse feed
-                    </Link>
-                  )}
+                    ) : canDeleteSelectedReport && selectedItem ? (
+                      confirmDeleteId === selectedItem.id ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteItem(selectedItem.id);
+                              setConfirmDeleteId(null);
+                              setSelectedId(null);
+                            }}
+                            className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg bg-[#b91c1c] px-4 text-sm font-medium text-white transition-colors hover:bg-[#991b1b] cursor-pointer"
+                          >
+                            Confirm delete
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg border border-[var(--color-line-strong)] bg-white px-4 text-sm font-medium text-[#0a0a0a] transition-colors hover:bg-[#ecefe7] cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(selectedItem.id)}
+                          className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg border border-[#ef9a9a] bg-white px-4 text-sm font-medium text-[#991b1b] transition-colors hover:bg-[#fef2f2] cursor-pointer"
+                        >
+                          Delete report
+                        </button>
+                      )
+                    ) : (
+                      <Link
+                        to="/feed"
+                        viewTransition
+                        onPointerEnter={() => preloadRoute('/feed')}
+                        onFocus={() => preloadRoute('/feed')}
+                        className="inline-flex min-h-[44px] shrink-0 items-center text-sm font-medium text-[#1f6b3a] underline-offset-4 hover:underline"
+                      >
+                        Browse feed
+                      </Link>
+                    )}
+                  </div>
                 </div>
               </>
             )}

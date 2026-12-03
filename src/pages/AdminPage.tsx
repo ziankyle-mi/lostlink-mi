@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { startTransition, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { MessageSquare } from 'lucide-react';
 import { Footer } from '../components/Footer';
 import { Header } from '../components/Header';
 import { Tooltip } from '../components/InfoTip';
 import { PhotoSlider } from '../components/PhotoSlider';
 import { StatusPill, type StatusTone } from '../components/StatusPill';
 import { ValidationBubble } from '../components/ValidationBubble';
-import { useLostLink } from '../lib/store';
+import { preloadRoute } from '../lib/routes';
+import { useLostLinkActions, useLostLinkItems, useLostLinkPortal } from '../lib/store';
 import type { BroadcastTier } from '../types';
 
 type AdminTab = 'claims' | 'intake' | 'unclaimed' | 'broadcasts' | 'audit';
@@ -24,6 +26,7 @@ const ACTION_META: Record<string, { label: string; tone: StatusTone }> = {
   remove_broadcast: { label: 'Broadcast removed', tone: 'amber' },
   update_user_role: { label: 'Role updated', tone: 'amber' },
   toggle_user_active: { label: 'Account status', tone: 'amber' },
+  delete_user: { label: 'Account deleted', tone: 'red' },
   issue_temp_password: { label: 'Temp password', tone: 'amber' },
 };
 
@@ -48,12 +51,9 @@ function ItemThumb({ src, alt }: { src?: string; alt: string }) {
 }
 
 export function AdminPage() {
+  const { items, broadcasts } = useLostLinkItems();
+  const { claims, profiles, adminLog } = useLostLinkPortal();
   const {
-    items,
-    claims,
-    profiles,
-    broadcasts,
-    adminLog,
     confirmIntake,
     rejectIntake,
     deleteItem,
@@ -63,7 +63,7 @@ export function AdminPage() {
     markDonationTurnover,
     publishBroadcast,
     removeBroadcast,
-  } = useLostLink();
+  } = useLostLinkActions();
 
   const [tab, setTab] = useState<AdminTab>('claims');
   const [selectedClaimId, setSelectedClaimId] = useState<string>(() => claims[0]?.id ?? '');
@@ -115,7 +115,7 @@ export function AdminPage() {
   }, [activeClaimId]);
 
   const selectTab = (next: AdminTab) => {
-    setTab(next);
+    startTransition(() => setTab(next));
     setRejectTargetId(null);
     setRejectReason('');
     setRejectError(null);
@@ -155,7 +155,9 @@ export function AdminPage() {
             <Link
               to="/admin/users"
               viewTransition
-              className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--color-line-strong)] bg-white px-4 text-sm font-medium hover:bg-[#f6f7f2]"
+              onPointerEnter={() => preloadRoute('/admin/users')}
+              onFocus={() => preloadRoute('/admin/users')}
+              className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--color-line-strong)] bg-white px-4 text-sm font-medium transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#f6f7f2] active:scale-[0.985]"
             >
               Manage {profiles.length} campus accounts
             </Link>
@@ -222,9 +224,9 @@ export function AdminPage() {
                 role="tab"
                 aria-selected={tab === id}
                 onClick={() => selectTab(id)}
-                className={`min-h-[44px] rounded-lg border px-4 text-sm font-medium cursor-pointer ${tab === id
+                className={`min-h-[44px] rounded-lg border px-4 text-sm font-medium transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] cursor-pointer ${tab === id
                     ? 'border-[#1f6b3a] bg-[#1f6b3a] text-white'
-                    : 'border-[var(--color-line-strong)] bg-white text-[#0a0a0a]'
+                    : 'border-[var(--color-line-strong)] bg-white text-[#0a0a0a] hover:bg-[#f6f7f2]'
                   }`}
               >
                 {label}
@@ -783,6 +785,17 @@ export function AdminPage() {
                       Deny Claim
                     </button>
                   </div>
+                  {activeClaimant && activeClaimant.role !== 'admin' && (
+                    <Link
+                      to={`/messages?user=${encodeURIComponent(activeClaim.claimantId)}&item=${encodeURIComponent(activeItem.id)}`}
+                      viewTransition
+                      onPointerEnter={() => preloadRoute('/messages')}
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[var(--color-line-strong)] bg-white px-4 text-sm font-medium text-[#0a0a0a] transition-colors hover:bg-[#f6f7f2]"
+                    >
+                      <MessageSquare className="h-4 w-4 text-[#1f6b3a]" aria-hidden="true" />
+                      <span>Message claimant</span>
+                    </Link>
+                  )}
                   {actionNote && (
                     <p role="status" className="text-sm font-medium text-[#1f6b3a]">
                       {actionNote}

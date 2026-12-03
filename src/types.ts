@@ -74,3 +74,14 @@ export interface AdminLogEntry {
   detail: string;
   createdAt: string;
 }
+
+export interface ChatMessage {
+  id: string;
+  userId: string;
+  senderId: string;
+  senderRole: UserRole;
+  itemId: string | null;
+  body: string;
+  readAt: string | null;
+  createdAt: string;
+}

@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom';
 import { preloadRoute } from '../lib/routes';
-import { useLostLink } from '../lib/store';
+import { useLostLinkAuth } from '../lib/store';
 
 const FOOTER_LINK =
   'inline-flex min-h-[44px] items-center hover:text-[#0a0a0a] hover:underline underline-offset-4';
 
 export function Footer() {
-  const { currentUser } = useLostLink();
+  const { currentUser } = useLostLinkAuth();
 
   return (
     <footer data-site-footer="" className="border-t border-[var(--color-line)] bg-[#f6f7f2]">
