@@ -59,7 +59,7 @@ function DlsauSeal({ showName = false }: { showName?: boolean }) {
 }
 
 const desktopNavLinkClass = ({ isActive }: { isActive: boolean }) =>
-  `relative inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm font-medium transition-colors xl:px-3 ${
+  `relative inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-sm font-medium transition-colors 2xl:px-3 ${
     isActive ? 'text-[#0a0a0a]' : 'text-[#454545] hover:bg-white hover:text-[#0a0a0a]'
   }`;
 
@@ -199,11 +199,11 @@ function AppHeader({
 
   return (
     <header data-site-header="" className="sm:sticky sm:top-0 z-20 border-b border-[var(--color-line)] bg-[#f6f7f2]">
-      <div className="mx-auto flex min-h-[72px] w-full max-w-[1280px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-6 py-2 sm:flex-nowrap sm:px-8 lg:px-10 xl:px-20">
-        <div className="flex min-w-0 items-center gap-3 xl:gap-4">
+      <div className="mx-auto flex min-h-[72px] w-full max-w-[1280px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-2 sm:flex-nowrap sm:px-8 xl:px-10 2xl:px-20">
+        <div className="flex min-w-0 items-center gap-3 2xl:gap-4">
           <LostLinkLogo />
 
-          <nav className="hidden items-center gap-0.5 lg:flex xl:gap-1" aria-label="Portal sections">
+          <nav className="hidden items-center gap-0.5 xl:flex 2xl:gap-1" aria-label="Portal sections">
             {portalLinks.map((link) => (
               <NavLink
                 key={link.to}
@@ -368,7 +368,7 @@ function AppHeader({
                 <Tooltip
                   side="bottom"
                   text="Disciplinary Office custody desk · Mon–Fri, 8:00 AM–5:00 PM"
-                  className="hidden xl:inline-flex"
+                  className="hidden 2xl:inline-flex"
                 >
                   <span className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--color-line)] bg-white px-3.5 font-mono text-xs text-[#1f6b3a]">
                     DO Admin · LSB 102
@@ -414,7 +414,7 @@ function AppHeader({
             <Tooltip
               side="bottom"
               text={mobileNavOpen ? 'Close menu' : 'Portal sections'}
-              className="lg:hidden"
+              className="xl:hidden"
             >
               <button
                 type="button"
@@ -446,7 +446,7 @@ function AppHeader({
           id="mobile-portal-nav"
           data-popover-panel=""
           aria-label="Mobile portal sections"
-          className="border-t border-[var(--color-line)] bg-white px-6 py-3 sm:px-12 lg:hidden"
+          className="border-t border-[var(--color-line)] bg-white px-6 py-3 sm:px-12 xl:hidden"
         >
           <div className="grid gap-1">
             {portalLinks.map((link) => (

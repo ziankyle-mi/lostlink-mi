@@ -315,48 +315,111 @@ export function AdminUsersPage() {
                     </p>
                   )}
 
-                  <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
-                    <div className="grid gap-1.5">
-                      <label htmlFor="acc-role" className="text-[13px] font-medium text-[#454545]">
-                        Assigned role
-                      </label>
-                      <select
-                        id="acc-role"
-                        disabled={isSelf}
-                        value={selected.role}
-                        onChange={(e) => {
-                          updateUserRole(selected.id, e.target.value as UserRole);
-                          setNote(`Updated ${selected.fullName} role.`);
-                        }}
-                        className="h-[44px] w-full rounded-lg border border-[var(--color-line-strong)] bg-white px-3 text-base disabled:opacity-50"
-                      >
-                        <option value="user">Student / Faculty</option>
-                        <option value="admin">DO Admin</option>
-                      </select>
+                  <div className="grid gap-3">
+                    <div className="flex flex-wrap items-end gap-3">
+                      <div className="grid min-w-[180px] flex-1 gap-1.5">
+                        <label htmlFor="acc-role" className="text-[13px] font-medium text-[#454545]">
+                          Assigned role
+                        </label>
+                        <select
+                          id="acc-role"
+                          disabled={isSelf}
+                          value={selected.role}
+                          onChange={(e) => {
+                            updateUserRole(selected.id, e.target.value as UserRole);
+                            setNote(`Updated ${selected.fullName} role.`);
+                          }}
+                          className="h-[44px] w-full rounded-lg border border-[var(--color-line-strong)] bg-white px-3 text-base disabled:opacity-50"
+                        >
+                          <option value="user">Student / Faculty</option>
+                          <option value="admin">DO Admin</option>
+                        </select>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Tooltip
+                          text={
+                            isSelf
+                              ? 'Self-protection: you cannot suspend your active DO Admin session'
+                              : selected.active
+                                ? 'Blocks portal sign-in until reactivated by a DO Admin'
+                                : 'Restores portal sign-in for this @dlsau.edu.ph account'
+                          }
+                        >
+                          <button
+                            type="button"
+                            disabled={isSelf}
+                            onClick={() => {
+                              toggleUserActive(selected.id);
+                              setNote(`${selected.fullName} status updated.`);
+                            }}
+                            className="inline-flex h-[44px] items-center justify-center rounded-lg border border-[#ef9a9a] bg-white px-4 text-sm font-medium text-[#991b1b] transition-colors hover:bg-[#fef2f2] disabled:opacity-50 cursor-pointer"
+                          >
+                            {selected.active ? 'Suspend account' : 'Reactivate account'}
+                          </button>
+                        </Tooltip>
+
+                        {!isSelf && !confirmDelete && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmDelete(true);
+                              setDeleteError(null);
+                            }}
+                            className="inline-flex h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#ef9a9a] bg-white px-4 text-sm font-medium text-[#991b1b] transition-colors hover:bg-[#fef2f2] cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            <span>Delete account</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
-                    <Tooltip
-                      text={
-                        isSelf
-                          ? 'Self-protection: you cannot suspend your active DO Admin session'
-                          : selected.active
-                            ? 'Blocks portal sign-in until reactivated by a DO Admin'
-                            : 'Restores portal sign-in for this @dlsau.edu.ph account'
-                      }
-                      className="w-full"
-                    >
-                      <button
-                        type="button"
-                        disabled={isSelf}
-                        onClick={() => {
-                          toggleUserActive(selected.id);
-                          setNote(`${selected.fullName} status updated.`);
-                        }}
-                        className="h-[44px] w-full rounded-lg border border-[#ef9a9a] bg-white px-4 text-sm font-medium text-[#991b1b] hover:bg-[#fef2f2] disabled:opacity-50 cursor-pointer"
-                      >
-                        {selected.active ? 'Suspend account' : 'Reactivate account'}
-                      </button>
-                    </Tooltip>
+                    {!isSelf && confirmDelete && (
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[#f5b5b5] bg-[#fef2f2] p-3">
+                        <span className="text-xs font-medium text-[#991b1b]">
+                          Permanently delete {selected.fullName} and their reports, claims, and messages?
+                        </span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={deletingUser}
+                            onClick={() => setConfirmDelete(false)}
+                            className="inline-flex h-[44px] items-center justify-center rounded-lg border border-[var(--color-line-strong)] bg-white px-3.5 text-xs font-medium text-[#0a0a0a] hover:bg-[#f6f7f2] disabled:opacity-50 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingUser}
+                            onClick={async () => {
+                              const targetId = selected.id;
+                              const targetEmail = selected.email;
+                              setDeletingUser(true);
+                              setDeleteError(null);
+                              const res = await deleteUser(targetId);
+                              if (activeIdRef.current !== targetId) return;
+                              setDeletingUser(false);
+                              if (!res.ok) {
+                                setDeleteError(res.error ?? 'Could not delete account.');
+                                return;
+                              }
+                              setConfirmDelete(false);
+                              setNote(`Deleted account ${targetEmail}.`);
+                            }}
+                            className="inline-flex h-[44px] items-center justify-center rounded-lg bg-[#b91c1c] px-4 text-xs font-medium text-white hover:bg-[#991b1b] disabled:opacity-60 cursor-pointer"
+                          >
+                            {deletingUser ? 'Deleting…' : 'Confirm delete'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {deleteError && (
+                      <p role="alert" className="text-xs font-medium text-[#991b1b]">
+                        {deleteError}
+                      </p>
+                    )}
                   </div>
 
                   <section
@@ -562,67 +625,6 @@ export function AdminUsersPage() {
                     <p role="status" className="text-sm font-medium text-[#1f6b3a]">
                       {note}
                     </p>
-                  )}
-
-                  {!isSelf && (
-                    <div className="grid gap-2.5 border-t border-[var(--color-line)] pt-4">
-                      {!confirmDelete ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setConfirmDelete(true);
-                            setDeleteError(null);
-                          }}
-                          className="inline-flex h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#ef9a9a] bg-white px-4 text-sm font-medium text-[#991b1b] transition-colors hover:bg-[#fef2f2] cursor-pointer sm:w-fit"
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          <span>Delete account</span>
-                        </button>
-                      ) : (
-                        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[#f5b5b5] bg-[#fef2f2] p-3">
-                          <span className="text-xs font-medium text-[#991b1b]">
-                            Permanently delete {selected.fullName} and their reports, claims, and messages?
-                          </span>
-                          <div className="flex shrink-0 items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={deletingUser}
-                              onClick={() => setConfirmDelete(false)}
-                              className="inline-flex h-[44px] items-center justify-center rounded-lg border border-[var(--color-line-strong)] bg-white px-3.5 text-xs font-medium text-[#0a0a0a] hover:bg-[#f6f7f2] disabled:opacity-50 cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              disabled={deletingUser}
-                              onClick={async () => {
-                                const targetId = selected.id;
-                                const targetEmail = selected.email;
-                                setDeletingUser(true);
-                                setDeleteError(null);
-                                const res = await deleteUser(targetId);
-                                if (activeIdRef.current !== targetId) return;
-                                setDeletingUser(false);
-                                if (!res.ok) {
-                                  setDeleteError(res.error ?? 'Could not delete account.');
-                                  return;
-                                }
-                                setConfirmDelete(false);
-                                setNote(`Deleted account ${targetEmail}.`);
-                              }}
-                              className="inline-flex h-[44px] items-center justify-center rounded-lg bg-[#b91c1c] px-4 text-xs font-medium text-white hover:bg-[#991b1b] disabled:opacity-60 cursor-pointer"
-                            >
-                              {deletingUser ? 'Deleting…' : 'Confirm delete'}
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                      {deleteError && (
-                        <p role="alert" className="text-xs font-medium text-[#991b1b]">
-                          {deleteError}
-                        </p>
-                      )}
-                    </div>
                   )}
                 </div>
               ) : (
