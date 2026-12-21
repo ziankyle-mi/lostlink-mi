@@ -311,7 +311,7 @@ export function MessagesPage() {
           </div>
 
           <div
-            className={`grid min-h-[560px] grid-cols-1 overflow-hidden rounded-2xl border border-[var(--color-line-strong)] bg-white lg:h-[min(680px,calc(100svh-240px))] ${
+            className={`grid h-[min(640px,calc(100svh-200px))] min-h-[480px] grid-cols-1 overflow-hidden rounded-2xl border border-[var(--color-line-strong)] bg-white lg:h-[min(680px,calc(100svh-240px))] ${
               isAdmin ? 'lg:grid-cols-[340px_minmax(0,1fr)]' : 'lg:grid-cols-[310px_minmax(0,1fr)]'
             }`}
           >
@@ -370,7 +370,7 @@ export function MessagesPage() {
                 <div
                   role="listbox"
                   aria-label="Conversations"
-                  className="grid flex-1 content-start gap-1 overflow-y-auto p-2 [scrollbar-color:rgba(10,10,10,0.22)_transparent] [scrollbar-width:thin]"
+                  className="grid flex-1 grid-cols-1 content-start gap-1 overflow-x-hidden overflow-y-auto p-2 [scrollbar-color:rgba(10,10,10,0.22)_transparent] [scrollbar-width:thin]"
                 >
                   {filteredThreads.length === 0 ? (
                     <div className="grid justify-items-center gap-2 px-4 py-10 text-center">
@@ -410,7 +410,7 @@ export function MessagesPage() {
                           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-[var(--color-line)] bg-[#f6f7f2] font-mono text-xs font-medium text-[#1f6b3a]">
                             {initialsOf(profile.fullName)}
                           </span>
-                          <span className="grid min-w-0 gap-0.5">
+                          <span className="grid min-w-0 grid-cols-1 gap-0.5">
                             <span className="flex items-center justify-between gap-2">
                               <span className="truncate text-[14.5px] font-semibold text-[#0a0a0a]">
                                 {profile.fullName}
@@ -619,7 +619,7 @@ export function MessagesPage() {
                     role="log"
                     aria-live="polite"
                     aria-label="Conversation messages"
-                    className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 [scrollbar-color:rgba(10,10,10,0.22)_transparent] [scrollbar-width:thin]"
+                    className="flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 sm:px-6 [scrollbar-color:rgba(10,10,10,0.22)_transparent] [scrollbar-width:thin]"
                   >
                     {threadMessages.length === 0 ? (
                       <div className="mx-auto my-auto grid max-w-[44ch] justify-items-center gap-3 py-10 text-center">
@@ -655,7 +655,7 @@ export function MessagesPage() {
                         )}
                       </div>
                     ) : (
-                      <div className="grid gap-1">
+                      <div className="grid grid-cols-1 gap-1">
                         {threadMessages.map((msg, idx) => {
                           const prev = threadMessages[idx - 1];
                           const dayChanged =
@@ -703,18 +703,21 @@ export function MessagesPage() {
                                   }`}
                                 >
                                   {refItem && (
-                                    <div
-                                      className={`mb-2 inline-flex max-w-full items-center gap-1.5 rounded-md px-2 py-0.5 font-mono text-[11px] ${
+                                    <Link
+                                      to={`/feed?inspect=${encodeURIComponent(refItem.id)}`}
+                                      viewTransition
+                                      onPointerEnter={() => preloadRoute('/feed')}
+                                      className={`mb-2 inline-flex max-w-full items-center gap-1.5 rounded-md px-2 py-0.5 font-mono text-[11px] underline-offset-2 transition-opacity hover:underline ${
                                         isOwn
-                                          ? 'bg-white/14 text-[#daef8a]'
-                                          : 'bg-[#e7f3ea] text-[#15522b]'
+                                          ? 'bg-white/14 text-[#daef8a] hover:bg-white/20'
+                                          : 'bg-[#e7f3ea] text-[#15522b] hover:bg-[#d8ecde]'
                                       }`}
                                     >
                                       <Paperclip className="h-3 w-3 shrink-0" aria-hidden="true" />
                                       <span className="truncate">
                                         {refItem.referenceCode} · {refItem.name}
                                       </span>
-                                    </div>
+                                    </Link>
                                   )}
                                   <p className="whitespace-pre-wrap break-words">{msg.body}</p>
                                   <div

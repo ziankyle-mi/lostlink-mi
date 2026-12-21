@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, Check, Copy, X } from 'lucide-react';
+import { AlertCircle, Check, Copy, MessageSquare, X } from 'lucide-react';
 import { preloadRoute } from '../lib/routes';
 import { useLostLinkActions, useLostLinkAuth } from '../lib/store';
 import type { Item } from '../types';
@@ -280,17 +280,31 @@ export function InspectDialog({ item, onClose }: InspectDialogProps) {
                     <span>{status.msg}</span>
                   </p>
                 )}
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="inline-flex h-[46px] w-full items-center justify-center rounded-lg bg-[#1f6b3a] text-[15px] font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#19562e] active:scale-[0.985] disabled:opacity-60 cursor-pointer"
-                >
-                  {submitting
-                    ? 'Sending…'
-                    : shown.type === 'found'
-                      ? 'Submit claim for LSB pickup'
-                      : 'Send sighting to owner'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex h-[46px] min-w-[180px] flex-1 items-center justify-center rounded-lg bg-[#1f6b3a] px-4 text-[15px] font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#19562e] active:scale-[0.985] disabled:opacity-60 cursor-pointer"
+                  >
+                    {submitting
+                      ? 'Sending…'
+                      : shown.type === 'found'
+                        ? 'Submit claim for LSB pickup'
+                        : 'Send sighting to owner'}
+                  </button>
+                  {!isAdmin && (
+                    <Link
+                      to={`/messages?item=${encodeURIComponent(shown.id)}`}
+                      viewTransition
+                      onPointerEnter={() => preloadRoute('/messages')}
+                      onClick={onClose}
+                      className="inline-flex h-[46px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[var(--color-line-strong)] bg-white px-4 text-sm font-medium text-[#0a0a0a] transition-colors hover:bg-[#ecefe7]"
+                    >
+                      <MessageSquare className="h-4 w-4 text-[#1f6b3a]" aria-hidden="true" />
+                      <span>Message DO</span>
+                    </Link>
+                  )}
+                </div>
               </form>
             ) : (
               <div className="grid gap-3 rounded-xl border border-[#c2dec9] bg-[#f6f7f2] p-4">

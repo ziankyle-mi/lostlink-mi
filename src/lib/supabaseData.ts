@@ -262,6 +262,7 @@ export async function fetchSessionSnapshot(client: SupabaseClient, userId: strin
       .limit(100),
     client.from('broadcasts').select('*').order('created_at', { ascending: false }).limit(50),
     client.from('admin_log').select('*').order('created_at', { ascending: false }).limit(200),
+    // shortcut: global 500-message cap across threads, add per-thread pagination when volume outgrows it.
     client.from('do_messages').select('*').order('created_at', { ascending: false }).limit(500),
   ]);
 
