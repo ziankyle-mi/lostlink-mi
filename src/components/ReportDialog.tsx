@@ -284,8 +284,12 @@ export function ReportDialog({
           </h2>
           <p className="mt-1 text-[13.5px] text-[#454545]">
             {isFound
-              ? 'Logs a custody reference tag for turn-in at LSB Room 102.'
-              : 'Publishes immediately across all 17 DLSAU buildings.'}
+              ? isAdmin
+                ? 'Logs a found item directly into LSB Room 102 custody.'
+                : 'Logs a custody reference tag for turn-in and DO approval at LSB Room 102.'
+              : isAdmin
+                ? 'Publishes directly across all 17 DLSAU buildings.'
+                : 'Sent to the Discipline Office for approval before appearing on the Campus Feed.'}
           </p>
         </div>
         <button type="button" onClick={onClose} aria-label="Close drawer" className={CLOSE_BTN}>
@@ -332,7 +336,7 @@ export function ReportDialog({
             >
               <span className="text-[14.5px] font-semibold leading-tight">Lost an item</span>
               <span className={`text-xs ${!isFound ? 'text-[#2b3314]' : 'text-[#454545]'}`}>
-                Post alert to Campus Feed
+                {isAdmin ? 'Post alert to Campus Feed' : 'Reviewed by DO before publishing'}
               </span>
             </button>
           </div>
@@ -778,10 +782,16 @@ export function ReportDialog({
           {processingImages
             ? 'Processing photos…'
             : submitting
-              ? 'Publishing…'
+              ? isAdmin
+                ? 'Publishing…'
+                : 'Submitting…'
               : isFound
-                ? 'Submit found report'
-                : 'Publish lost alert'}
+                ? isAdmin
+                  ? 'Log found item'
+                  : 'Submit found report'
+                : isAdmin
+                  ? 'Publish lost alert'
+                  : 'Submit for DO approval'}
         </button>
       </div>
     </dialog>

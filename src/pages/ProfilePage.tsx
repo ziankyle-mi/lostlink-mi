@@ -92,10 +92,12 @@ function itemToEntry(item: Item): ActivityEntry {
       ? `Rejected by Security Office: ${item.rejectReason}`
       : 'Rejected by Security Office.';
   } else if (isPending) {
-    statusLabel = 'Pending intake';
+    statusLabel = isFound ? 'Pending intake' : 'Pending approval';
     dotClass = 'bg-[#d97706]';
     step = 1;
-    nextAction = `Turn this item in at LSB Room 102 with reference tag ${item.referenceCode}.`;
+    nextAction = isFound
+      ? `Turn this item in at LSB Room 102 with reference tag ${item.referenceCode}.`
+      : `Waiting for Discipline Office approval before ${item.referenceCode} is published to the Campus Feed.`;
   } else if (isFound) {
     statusLabel = 'In custody';
     dotClass = 'bg-[#134e3a]';

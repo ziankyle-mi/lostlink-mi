@@ -15,9 +15,10 @@ Living reference of implemented roles, workflows, and security boundaries in the
 
 ---
 
-## 2. Campus Feed & Discovery (`/feed`)
+## 2. Home Page Carousel & Campus Feed (`/`, `/feed`)
 
-- **Feeds**: Approved **Found** items held at Life Science Building Room 102 and **Lost** alerts reported by owners.
+- **Home Page Carousel (`/`)**: Displays an editorial horizontal carousel directly below the hero fed live from approved `items` via the `LandingPage.tsx` ↔ `public/landing/index.html` `postMessage` bridge (lost alerts pinned first, filled with approved found items when fewer than 4 lost alerts exist; `hidePhoto = true` items render an `ID Photo Shield` tile and never leak photo URLs). Clicking any card opens `/feed?inspect=<id>`.
+- **Feeds (`/feed`)**: Approved **Found** items held at Life Science Building Room 102 and **Lost** alerts reported by owners.
 - **Filtering & Local Photo Scan**: Search (item name, description, `LL-XXXXX` code), category, 17 campus buildings, type tabs, plus a `44×44px` **Scan** button (`src/lib/imageRecognition.ts`) that runs on-device MobileNet V2 + foreground color matching to rank best-fit approved items first without exposing `hidePhoto = true` images.
 - **Inspect Modal (`InspectDialog.tsx`)**: Multi-photo slider, building/category/date metadata, one-click reference code copy, and contextual form:
   - **Found items** → Private **Ownership Proof** claim (`>= 20` characters, visible only to claimant and DO admins).
@@ -28,7 +29,7 @@ Living reference of implemented roles, workflows, and security boundaries in the
 ## 3. Item Reporting & Photo Privacy
 
 - **Found Item**: Starts as `pending` (`Pending physical drop-off at LSB Room 102`), requires 1–3 photos when connected to live Supabase, and generates an `LL-XXXXX` reference code.
-- **Lost Item**: Publishes directly to `approved` (`Reported by owner · Awaiting turn-in`) with optional photos.
+- **Lost Item**: Starts as `pending` (`Pending DO approval before publishing`) with optional photos until approved by a DO Admin (DO Admins publish directly as `approved`).
 - **Image Validation & EXIF Stripping (`src/lib/validation.ts`)**: Magic-byte verification (PNG, JPG, WebP, max 5 MB) followed by client-side `<canvas>` re-encoding (max 1600px, WebP/JPEG) to strip EXIF GPS/camera metadata before upload.
 - **ID Photo Shield**: Enabled automatically for `IDs, Cards & Wallets` (or manually via toggle, and auto-suggested when local Slot-1 photo recognition detects a wallet, ID card, or document). Non-admins see a redacted shield state and Storage RLS denies signed URL access; DO Admins can view shielded images and toggle the shield.
 - **Local Photo Recognition & Duplicate Check (`src/lib/imageRecognition.ts`)**: Lazy-loads quantized MobileNet V2 weights from `public/models/mobilenet/` on first scan (zero API keys, offline-capable) with `<canvas>` perimeter-subtracted color sampling to suggest item name/category and surface up to 3 opposite-type matches (`Inspect` modal preview) before submission.
@@ -46,7 +47,7 @@ Living reference of implemented roles, workflows, and security boundaries in the
 ## 5. DO Console (`/admin`)
 
 1. **Claims to verify**: Inspect claimant details, private proof text, and shielded item photos; **Approve & Release** (marks item `resolved`, denies competing pending claims) or **Deny** with an optional written reason.
-2. **Waiting for intake**: Review pending found drop-offs; **Confirm physical custody**, **Reject** with reason, **Delete**, or toggle **ID Photo Shield**.
+2. **Pending approval & intake**: Review pending found drop-offs and lost reports before they appear on the Campus Feed; **Confirm received** (found) or **Approve & publish** (lost), **Reject** with reason, **Delete**, or toggle **ID Photo Shield**.
 3. **Unclaimed custody**: Lists approved found items sorted oldest-first by days held; admins can **Extend hold (+14 days)** or **Mark donation turnover** (marks item `resolved`, closes pending claims).
 4. **Broadcasts**: Publish or remove `Info`, `Warning`, and `Alert` notices synced live to the campus ticker.
 5. **Audit log**: Admin-only history of intake decisions, claim verifications, custody actions, broadcasts, role/status updates, and password resets.

@@ -658,17 +658,26 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: 'Upload 1 to 3 photos for found items.' };
     }
 
+    const isAdminUser = user.role === 'admin';
     const hidePhoto = Boolean(input.hidePhoto) || input.category === 'IDs, Cards & Wallets';
     const refCode = `LL-${Math.floor(10000 + Math.random() * 90000)}`;
-    const status = input.type === 'found' ? 'pending' : 'approved';
+    const status = isAdminUser ? 'approved' : 'pending';
     const custodyNote =
       input.type === 'found'
-        ? 'Pending physical drop-off at LSB Room 102'
-        : 'Reported by owner · Awaiting turn-in';
+        ? isAdminUser
+          ? 'LSB Room 102 · Vault Custody'
+          : 'Pending physical drop-off at LSB Room 102'
+        : isAdminUser
+          ? 'Approved by Discipline Office · Awaiting turn-in'
+          : 'Pending DO approval before publishing';
     const notifMsg =
       input.type === 'found'
-        ? `Report ${refCode} logged. Drop the item off at LSB Room 102 with your reference tag.`
-        : `Lost report ${refCode} published to the campus feed.`;
+        ? isAdminUser
+          ? `Found item ${refCode} logged directly in LSB Room 102 custody.`
+          : `Report ${refCode} logged. Drop the item off at LSB Room 102 with your reference tag.`
+        : isAdminUser
+          ? `Lost alert ${refCode} published to the campus feed.`
+          : `Lost report ${refCode} submitted for Discipline Office approval before publishing.`;
 
     if (supabase) {
       try {
@@ -946,16 +955,24 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
       const target = stateRef.current.items.find((i) => i.id === itemId);
       if (!target) return;
 
-      const note = 'LSB Room 102 · Vault Custody';
-      const notifMsg = `Security confirmed physical custody for ${target.referenceCode} at LSB Room 102.`;
-      const detail = `Confirmed physical custody for ${target.name} at LSB Room 102.`;
+      const isFoundItem = target.type === 'found';
+      const note = isFoundItem
+        ? 'LSB Room 102 · Vault Custody'
+        : 'Approved by Discipline Office · Awaiting turn-in';
+      const notifMsg = isFoundItem
+        ? `Security confirmed physical custody for ${target.referenceCode} at LSB Room 102.`
+        : `Your lost report ${target.referenceCode} was approved and published to the Campus Feed.`;
+      const detail = isFoundItem
+        ? `Confirmed physical custody for ${target.name} at LSB Room 102.`
+        : `Approved and published lost alert for ${target.name}.`;
+      const logAction = isFoundItem ? 'confirm_intake' : 'approve_publish';
 
       setState((prev) => ({
         ...prev,
         items: prev.items.map((i) =>
           i.id === itemId ? { ...i, status: 'approved', custodyNote: note } : i
         ),
-        ...withDemoMeta(prev, admin.id, ['confirm_intake', target.referenceCode, detail], [
+        ...withDemoMeta(prev, admin.id, [logAction, target.referenceCode, detail], [
           target.reporterId,
           notifMsg,
         ]),
@@ -975,7 +992,7 @@ export function LostLinkProvider({ children }: { children: ReactNode }) {
           }
           await Promise.all([
             client.from('notifications').insert({ user_id: target.reporterId, message: notifMsg }),
-            appendLiveAdminLog('confirm_intake', target.referenceCode, detail),
+            appendLiveAdminLog(logAction, target.referenceCode, detail),
           ]);
         });
       }

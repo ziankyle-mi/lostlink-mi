@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { preloadRoute } from '../lib/routes';
-import { useLostLinkAuth } from '../lib/store';
+import { useLostLinkAuth, useLostLinkItems } from '../lib/store';
 
 interface LandingPageProps {
   active?: boolean;
@@ -9,11 +9,36 @@ interface LandingPageProps {
 
 export function LandingPage({ active = true }: LandingPageProps) {
   const { currentUser } = useLostLinkAuth();
+  const { items } = useLostLinkItems();
   const navigate = useNavigate();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const wasActiveRef = useRef(active);
 
-  const syncAuthToIframe = useCallback(() => {
+  const carouselPayload = useMemo(() => {
+    const approved = items.filter((item) => item.status === 'approved');
+    const lost = approved.filter((item) => item.type === 'lost');
+    const found = approved
+      .filter((item) => item.type === 'found')
+      .sort((a, b) => Number(a.hidePhoto) - Number(b.hidePhoto));
+    // Pin lost alerts first; fill up to 8 cards with approved found items when fewer than 4 lost alerts exist.
+    const selected = lost.length >= 4 ? lost.slice(0, 8) : [...lost, ...found].slice(0, 8);
+    return {
+      totalApproved: approved.length,
+      lostCount: lost.length,
+      items: selected.map((item) => ({
+        id: item.id,
+        type: item.type,
+        name: item.name,
+        location: item.location,
+        eventDate: item.eventDate,
+        referenceCode: item.referenceCode,
+        hidePhoto: item.hidePhoto,
+        image: item.hidePhoto ? null : (item.images[0] ?? null),
+      })),
+    };
+  }, [items]);
+
+  const syncToIframe = useCallback(() => {
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
     win.postMessage(
@@ -25,11 +50,18 @@ export function LandingPage({ active = true }: LandingPageProps) {
       },
       window.location.origin
     );
-  }, [currentUser]);
+    win.postMessage(
+      {
+        type: 'lostlink:items',
+        ...carouselPayload,
+      },
+      window.location.origin
+    );
+  }, [currentUser, carouselPayload]);
 
   useEffect(() => {
-    syncAuthToIframe();
-  }, [syncAuthToIframe]);
+    syncToIframe();
+  }, [syncToIframe]);
 
   // Warm common destination chunks while idle on `/` so leaving the landing page never flashes blank.
   useEffect(() => {
@@ -49,7 +81,7 @@ export function LandingPage({ active = true }: LandingPageProps) {
       if (e.origin !== window.location.origin) return;
       if (e.source !== iframeRef.current?.contentWindow) return;
       if (e.data?.type === 'lostlink:ready') {
-        syncAuthToIframe();
+        syncToIframe();
         return;
       }
       if (e.data?.type !== 'lostlink:navigate') return;
@@ -60,7 +92,7 @@ export function LandingPage({ active = true }: LandingPageProps) {
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [active, navigate, syncAuthToIframe]);
+  }, [active, navigate, syncToIframe]);
 
   // Reset scroll to top when returning to the kept-alive landing iframe.
   useEffect(() => {
@@ -79,7 +111,7 @@ export function LandingPage({ active = true }: LandingPageProps) {
     <iframe
       ref={iframeRef}
       src="/landing/index.html"
-      onLoad={syncAuthToIframe}
+      onLoad={syncToIframe}
       title="LostLink · Campus lost and found for DLSAU"
       hidden={!active}
       aria-hidden={!active}

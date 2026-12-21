@@ -87,7 +87,7 @@ export function AdminPage() {
     let returned = 0;
     for (const item of items) {
       if (item.status === 'resolved') returned += 1;
-      else if (item.type === 'found' && item.status === 'pending') pending.push(item);
+      else if (item.status === 'pending') pending.push(item);
       else if (item.type === 'found' && item.status === 'approved') unclaimed.push(item);
     }
     unclaimed.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
@@ -170,7 +170,7 @@ export function AdminPage() {
             {(
               [
                 ['claims', 'Claims to verify', pendingClaimsCount, 'Awaiting DO verification'],
-                ['intake', 'Waiting for intake', pendingIntake.length, 'Pending physical drop-off'],
+                ['intake', 'Pending approval', pendingIntake.length, 'Drop-offs & lost reports'],
                 ['unclaimed', 'Items in custody', custodyCount, 'LSB Room 102 vault'],
               ] as const
             ).map(([id, label, value, sub]) => {
@@ -181,9 +181,8 @@ export function AdminPage() {
                   type="button"
                   onClick={() => selectTab(id)}
                   aria-pressed={active}
-                  className={`grid gap-1 px-5 py-4 text-left transition-colors cursor-pointer ${
-                    active ? 'bg-[#134e3a] text-white' : 'bg-white text-[#0a0a0a] hover:bg-[#f6f7f2]'
-                  }`}
+                  className={`grid gap-1 px-5 py-4 text-left transition-colors cursor-pointer ${active ? 'bg-[#134e3a] text-white' : 'bg-white text-[#0a0a0a] hover:bg-[#f6f7f2]'
+                    }`}
                 >
                   <span className={`text-sm ${active ? 'text-white/85' : 'text-[#454545]'}`}>
                     {label}
@@ -212,7 +211,7 @@ export function AdminPage() {
             {(
               [
                 ['claims', `Claims to verify (${pendingClaimsCount})`],
-                ['intake', `Waiting for intake (${pendingIntake.length})`],
+                ['intake', `Pending approval (${pendingIntake.length})`],
                 ['unclaimed', `Unclaimed (${unclaimedFound.length})`],
                 ['broadcasts', `Broadcasts (${broadcasts.length})`],
                 ['audit', `Audit log (${adminLog.length})`],
@@ -225,8 +224,8 @@ export function AdminPage() {
                 aria-selected={tab === id}
                 onClick={() => selectTab(id)}
                 className={`min-h-[44px] rounded-lg border px-4 text-sm font-medium transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] cursor-pointer ${tab === id
-                    ? 'border-[#1f6b3a] bg-[#1f6b3a] text-white'
-                    : 'border-[var(--color-line-strong)] bg-white text-[#0a0a0a] hover:bg-[#f6f7f2]'
+                  ? 'border-[#1f6b3a] bg-[#1f6b3a] text-white'
+                  : 'border-[var(--color-line-strong)] bg-white text-[#0a0a0a] hover:bg-[#f6f7f2]'
                   }`}
               >
                 {label}
@@ -299,27 +298,36 @@ export function AdminPage() {
               {tab === 'intake' && (
                 <section className="overflow-hidden rounded-xl border border-[var(--color-line-strong)] bg-white">
                   <div className="flex items-center justify-between border-b border-[var(--color-line)] px-5 py-4">
-                    <h2 className="text-base font-semibold">Waiting for physical drop-off</h2>
-                    <span className="font-mono text-xs text-[#454545]">Confirm once item reaches LSB 102</span>
+                    <h2 className="text-base font-semibold">Pending approval &amp; intake</h2>
+                    <span className="font-mono text-xs text-[#454545]">Approve before publishing to Campus Feed</span>
                   </div>
                   <div className="divide-y divide-[var(--color-line)]">
                     {pendingIntake.length === 0 ? (
                       <p className="p-5 text-sm text-[#454545]">
-                        All submitted found items have been confirmed in LSB Room 102 custody.
+                        No pending found drop-offs or lost reports waiting for approval.
                       </p>
                     ) : (
                       pendingIntake.map((item) => {
                         const isRejecting = rejectTargetId === item.id;
                         const isDeleting = deleteTargetId === item.id;
+                        const isFoundItem = item.type === 'found';
+                        const reporter = profileMap.get(item.reporterId);
                         return (
                           <div key={item.id} className="grid gap-3 px-5 py-4">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                               <div className="flex min-w-0 items-center gap-3">
                                 <ItemThumb src={item.images[0]} alt={item.name} />
                                 <div className="min-w-0">
-                                  <div className="truncate text-[15px] font-semibold">{item.name}</div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="truncate text-[15px] font-semibold">{item.name}</span>
+                                    <StatusPill
+                                      tone={isFoundItem ? 'green' : 'amber'}
+                                      label={isFoundItem ? 'Found drop-off' : 'Lost report'}
+                                    />
+                                  </div>
                                   <div className="text-sm text-[#454545]">
                                     {item.location} · <span className="font-mono text-xs">{item.referenceCode}</span>
+                                    {reporter ? ` · ${reporter.fullName}` : ''}
                                     {item.hidePhoto ? ' · Photo shielded' : ''}
                                   </div>
                                 </div>
@@ -337,8 +345,8 @@ export function AdminPage() {
                                     aria-pressed={item.hidePhoto}
                                     onClick={() => toggleItemPhotoShield(item.id)}
                                     className={`inline-flex min-h-[44px] items-center rounded-lg border px-3 text-sm font-medium transition-colors cursor-pointer ${item.hidePhoto
-                                        ? 'border-[#b7d9c2] bg-[#e7f3ea] text-[#15522b] hover:bg-[#d8ecde]'
-                                        : 'border-[var(--color-line-strong)] bg-white text-[#0a0a0a] hover:bg-[#f6f7f2]'
+                                      ? 'border-[#b7d9c2] bg-[#e7f3ea] text-[#15522b] hover:bg-[#d8ecde]'
+                                      : 'border-[var(--color-line-strong)] bg-white text-[#0a0a0a] hover:bg-[#f6f7f2]'
                                       }`}
                                   >
                                     {item.hidePhoto ? 'Photo shielded' : 'Shield photo'}
@@ -353,7 +361,7 @@ export function AdminPage() {
                                   }}
                                   className="inline-flex min-h-[44px] items-center rounded-lg bg-[#1f6b3a] px-4 text-sm font-medium text-white hover:bg-[#19562e] cursor-pointer"
                                 >
-                                  Confirm received
+                                  {isFoundItem ? 'Confirm received' : 'Approve & publish'}
                                 </button>
                                 <button
                                   type="button"

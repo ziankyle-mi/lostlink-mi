@@ -212,13 +212,13 @@ create policy "items_read"
     public.is_admin(auth.uid())
   );
 
--- Insert: authenticated users can insert own report (found items start 'pending'; lost alerts or admin logs start 'approved')
+-- Insert: authenticated users submit reports as 'pending' for DO approval; DO Admins may publish directly as 'approved'
 create policy "items_insert"
   on items for insert
   to authenticated
   with check (
     reporter_id = auth.uid() and
-    (status = 'pending' or (type = 'lost' and status = 'approved') or public.is_admin(auth.uid()))
+    (status = 'pending' or public.is_admin(auth.uid()))
   );
 
 -- Update: owner can update content while pending or rejected (not status/reporter_id/reference_code)
